@@ -1,0 +1,9 @@
+name: mobilite
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - pip
+  - postgresql          # psql client, to apply sql/schema.sql (optional: the Neon SQL editor works too)
+  - pip:
+      - -r requirements.txt

@@ -1,0 +1,18 @@
+# secrets
+.env
+*.env.local
+# data: bronze, silver, local fallbacks, logs (raw files live in the bucket, marts in Neon)
+data/
+*.parquet
+*.db
+# python / jupyter
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.pytest_cache/
+.venv/
+# instructor-only material
+tests/ground_truth/
+# OS
+.DS_Store
+Thumbs.db
