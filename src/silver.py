@@ -13,10 +13,11 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pandera.pandas as pa
+from pandera.errors import SchemaError, SchemaErrors
 
 from . import config
 from .bronze import register_file, mark_processed, log_run
-from .schema_registry import to_silver, read_stations
+from .schema_registry import to_silver, read_stations, norm_name
 from .storage import bronze_db
 
 CHUNK = 250_000
@@ -54,13 +55,13 @@ class QualityGateError(Exception):
 def _clean(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     """Repairs that are *decisions*, each counted so the cleaning log is automatic."""
     n0 = len(df); log = {"rows_in": n0}
-    # 1. timestamps that could not be parsed
+    # 1. timestamps that could not be parsed (also the repeated DST fall-back hour in era_a/era_b: ambiguous -> NaT)
     bad_ts = df["start_ts"].isna(); log["unparseable_start_ts"] = int(bad_ts.sum()); df = df[~bad_ts]
     # 2. end before start → impossible; drop
     neg = df["end_ts"].notna() & (df["end_ts"] < df["start_ts"]); log["end_before_start"] = int(neg.sum()); df = df[~neg]
     # 3. duration outside BIXI's published range → drop (the official files already apply it; files from other sources may not)
     out = df["duration_sec"].notna() & ~df["duration_sec"].between(GATES["min_duration_sec"], GATES["max_duration_sec"])
-    log["duration_out_of_range"] = int(out.sum()); df = df[~out]
+    log["duration_out_of_range"] = int(out.sum()); df = df[~out].copy()
     # 4. swapped lat/lon (a longitude in the latitude column): fix, don't drop
     for side in ("start", "end"):
         sw = df[f"{side}_lat"].between(*GATES["lon_range"]) & df[f"{side}_lon"].between(*GATES["lat_range"])
@@ -68,13 +69,15 @@ def _clean(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
         if sw.any():
             lat = df.loc[sw, f"{side}_lon"].values; lon = df.loc[sw, f"{side}_lat"].values
             df.loc[sw, f"{side}_lat"] = lat; df.loc[sw, f"{side}_lon"] = lon
-    # 5. coordinates outside Montréal → set to null (keep the ride)
+    # 5. coordinates outside Montréal (e.g. 0, 0) → set to null (keep the ride)
     for side in ("start", "end"):
         bad = df[f"{side}_lat"].notna() & ~(df[f"{side}_lat"].between(*GATES["lat_range"]) & df[f"{side}_lon"].between(*GATES["lon_range"]))
         log[f"{side}_coords_outside_mtl_nulled"] = int(bad.sum()); df.loc[bad, [f"{side}_lat", f"{side}_lon"]] = np.nan
-    # 6. missing end station (bike never docked)
-    log["missing_end_station"] = int(df["end_station_key"].isna().sum() + (df["end_station_key"] == "name:None").sum())
-    df.loc[df["end_station_key"] == "name:None", "end_station_key"] = None
+    # 6. missing end station (bike never docked) → keep the ride, end station NULL.
+    #    AI-assisted (Claude): era_a/b used to produce the string "code:nan", era_c "name:None"; both are caught here.
+    fake = df["end_station_key"].isin(["name:None", "name:nan", "code:nan", "code:None"])
+    log["missing_end_station"] = int(df["end_station_key"].isna().sum() + fake.sum())
+    df.loc[fake, "end_station_key"] = None
     # 7. exact duplicates (same ride_id) within the chunk
     d = df.duplicated("ride_id"); log["duplicates_in_file"] = int(d.sum()); df = df[~d]
     log["rows_out"] = len(df)
@@ -90,36 +93,79 @@ def _soft_gates(log: dict, n_in: int) -> list[str]:
     return warnings
 
 
+def _hard_gate(s: pd.DataFrame, path: Path, era: str) -> None:
+    """pandera range checks are HARD gates: on failure, record it in dq_results and stop the run.
+    AI-assisted (Claude) — reviewed and adapted by Konstantinos Nikopoulos"""
+    try:
+        RideSchema.validate(s, lazy=True)
+    except (SchemaError, SchemaErrors) as exc:
+        fc = getattr(exc, "failure_cases", None)
+        if fc is not None and len(fc):
+            summary = "; ".join(f"{col} {chk}: {n} rows" for (col, chk), n in fc.groupby(["column", "check"]).size().items())
+        else:
+            summary = str(exc).splitlines()[0][:300]
+        for old in (config.SILVER / "rides").rglob(f"{path.stem}__part*.parquet"):
+            old.unlink()                              # no half-written source in silver
+        bronze_db()["dq_results"].insert_one({"stage": "silver", "file": path.name, "schema_era": era, "status": "gate_failed",
+                                              "error": summary[:2000]})
+        log_run("silver.rides", "gate_failed", file=path.name, error=summary[:500])
+        raise QualityGateError(f"{path.name}: quality gate failed: {summary}") from exc
+
+
+def _short_id(ids: pd.Series) -> np.ndarray:
+    """First 16 hex digits of the md5 ride_id as an int64: a compact key to find duplicates across chunks."""
+    return ids.str.slice(0, 16).map(lambda h: int(h, 16) - (1 << 63)).to_numpy(dtype="int64")
+
+
 def process_rides_file(path: Path, stations_path: Path | None = None) -> dict:
-    """One raw rides file → parquet partitions. Idempotent: partitions for this source are rewritten."""
+    """One raw rides file → parquet partitions. Idempotent: partitions for this source are rewritten.
+
+    Streams the file in chunks (a real season is ~10 M rows): each chunk is mapped, cleaned, gated and written
+    as its own part file, so memory stays at one chunk plus the set of ride ids already seen."""
     manifest = register_file(path, "rides")
     era = manifest["schema_era"]
     stations = read_stations(stations_path) if stations_path else None
     if stations_path:
         register_file(stations_path, "stations")
-    total_in = total_out = 0; agg_log = {}
-    parts = []
-    for chunk in pd.read_csv(path, chunksize=CHUNK, low_memory=False):
+    # idempotent: remove every partition file this source wrote on a previous run, then rewrite
+    for old in (config.SILVER / "rides").rglob(f"{path.stem}__part*.parquet"):
+        old.unlink()
+    total_in = 0; agg_log: dict = {}; seen = np.array([], dtype="int64"); written: set = set()
+    cross_chunk = 0; days: set = set(); n_out = 0
+    for i, chunk in enumerate(pd.read_csv(path, chunksize=CHUNK, low_memory=False, encoding="utf-8-sig")):
         s = to_silver(chunk, era, path.name, stations)
         s, log = _clean(s)
         for k, v in log.items():
             agg_log[k] = agg_log.get(k, 0) + v
-        RideSchema.validate(s, lazy=False)          # hard gate: raises SchemaError
-        total_in += len(chunk); total_out += len(s); parts.append(s)
-    df = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(columns=config.SILVER_COLUMNS)
-    # cross-chunk duplicates (same ride_id in two chunks)
-    d = df.duplicated("ride_id"); agg_log["duplicates_in_file"] = agg_log.get("duplicates_in_file", 0) + int(d.sum()); df = df[~d]
+        _hard_gate(s, path, era)                         # hard gate: raises QualityGateError
+        # duplicates against earlier chunks of the same file (a re-export appended to the end of the file)
+        key = _short_id(s["ride_id"]); dup = np.isin(key, seen)
+        cross_chunk += int(dup.sum()); s = s[~dup]; seen = np.union1d(seen, key[~dup])
+        total_in += len(chunk); n_out += len(s)
+        days.update(s["start_ts"].dt.tz_convert(config.TZ).dt.tz_localize(None).dt.normalize().unique())
+        for (season, month), g in s.groupby(["season", "month"]):
+            pdir = config.SILVER / "rides" / f"season={season}" / f"month={int(month):02d}"; pdir.mkdir(parents=True, exist_ok=True)
+            out = pdir / f"{path.stem}__part{i:03d}.parquet"; g.to_parquet(out, index=False)
+            written.add(str(out.parent.relative_to(config.ROOT)))
+    agg_log["duplicates_in_file"] = agg_log.get("duplicates_in_file", 0) + cross_chunk
+    agg_log["rows_out"] = n_out
+    # AI-assisted (Claude): counters for defects the starter code fixed silently or did not see
+    if days:
+        d = pd.DatetimeIndex(sorted(days)); gap = pd.date_range(d.min(), d.max(), freq="D").difference(d)
+    else:
+        gap = pd.DatetimeIndex([])
+    agg_log["days_without_rides"] = len(gap)
+    if era == "era_c":
+        names = pd.read_csv(path, usecols=["STARTSTATIONNAME"], encoding="utf-8-sig")["STARTSTATIONNAME"].dropna()
+        agg_log["station_name_variants_merged"] = int(names.nunique() - names.map(norm_name).nunique())
     warnings = _soft_gates(agg_log, total_in)
-    # write partitions; replace any previous output of the same source file (idempotent)
-    written = []
-    for (season, month), g in df.groupby(["season", "month"]):
-        pdir = config.SILVER / "rides" / f"season={season}" / f"month={int(month):02d}"; pdir.mkdir(parents=True, exist_ok=True)
-        out = pdir / f"{path.stem}.parquet"; g.to_parquet(out, index=False); written.append(str(out.relative_to(config.ROOT)))
-    mark_processed(manifest["sha256"], total_in, len(df))
-    result = {"file": path.name, "schema_era": era, "rows_in": total_in, "rows_out": len(df), "cleaning_log": agg_log,
-              "warnings": warnings, "partitions": written}
+    if len(gap):
+        warnings.append(f"{len(gap)} day(s) without rides between first and last day: {gap.min().date()} to {gap.max().date()}")
+    mark_processed(manifest["sha256"], total_in, n_out)
+    result = {"file": path.name, "schema_era": era, "rows_in": total_in, "rows_out": n_out, "cleaning_log": agg_log,
+              "warnings": warnings, "partitions": sorted(written), "status": "warning" if warnings else "ok"}
     bronze_db()["dq_results"].insert_one({"stage": "silver", **result})
-    log_run("silver.rides", "warning" if warnings else "ok", file=path.name, rows_in=total_in, rows_out=len(df), warnings=warnings)
+    log_run("silver.rides", "warning" if warnings else "ok", file=path.name, rows_in=total_in, rows_out=n_out, warnings=warnings)
     return result
 
 
@@ -144,13 +190,23 @@ def process_weather(year: int, month: int) -> dict:
     df = pd.DataFrame({"ts": pd.to_datetime(h["time"]), "temp_c": h.get("temperature_2m"), "precip_mm": h.get("precipitation"),
                        "rain_mm": h.get("rain"), "snow_cm": h.get("snowfall"), "wind_kmh": h.get("wind_speed_10m"),
                        "humidity_pct": h.get("relative_humidity_2m")})
-    df["ts"] = df["ts"].dt.tz_localize(config.TZ, ambiguous="NaT", nonexistent="shift_forward")
     log = {"rows_in": len(df)}
-    log["duplicate_hours"] = int(df.duplicated("ts").sum()); df = df.drop_duplicates("ts")   # re-fetched overlap
-    df = df[df["ts"].notna()]
+    # AI-assisted (Claude): count the two repairs separately. Exact repeats of a whole row = re-fetch overlap;
+    # what is left repeated is the DST fall-back hour (01:00 twice in local time), which is ambiguous -> dropped.
+    dup_rows = df.duplicated(keep="first"); log["duplicate_hours"] = int(dup_rows.sum()); df = df[~dup_rows]
+    naive = df["ts"]
+    try:   # the repeated 01:00 in order (EDT then EST) can be resolved: both hours are kept as distinct instants
+        df["ts"] = naive.dt.tz_localize(config.TZ, ambiguous="infer", nonexistent="shift_forward")
+        log["dst_ambiguous_hours_dropped"] = 0
+    except Exception:  # noqa: BLE001  — not resolvable (hour appears once, or out of order): drop it, count it
+        df["ts"] = naive.dt.tz_localize(config.TZ, ambiguous="NaT", nonexistent="shift_forward")
+        log["dst_ambiguous_hours_dropped"] = int(df["ts"].isna().sum()); df = df[df["ts"].notna()]
+    amb = naive.dt.tz_localize(config.TZ, ambiguous="NaT", nonexistent="shift_forward").isna()
+    log["dst_fall_back_hours_seen"] = int(amb.sum())
+    extra = df.duplicated("ts"); log["duplicate_hours"] += int(extra.sum()); df = df[~extra]
     full = pd.date_range(df["ts"].min().normalize(), df["ts"].max(), freq="h", tz=config.TZ)
     df = df.set_index("ts").reindex(full).rename_axis("ts").reset_index()
-    log["missing_hours_filled_nan"] = int(df["temp_c"].isna().sum())
+    log["missing_hours_filled_nan"] = int(df["temp_c"].isna().sum())   # gaps stay NULL: never interpolated
     for c in ["temp_c", "precip_mm", "rain_mm", "snow_cm", "wind_kmh", "humidity_pct"]:
         df[c] = pd.to_numeric(df[c], errors="coerce")
     WeatherSchema.validate(df)
@@ -161,19 +217,25 @@ def process_weather(year: int, month: int) -> dict:
     return res
 
 
-def read_silver_rides(seasons: list[int] | None = None) -> pd.DataFrame:
+def read_silver_rides(seasons: list[int] | None = None, months: list[int] | None = None,
+                      columns: list[str] | None = None) -> pd.DataFrame:
+    """Silver rides for some seasons (and months). Pass `columns` to save memory on real seasons."""
     files = sorted((config.SILVER / "rides").rglob("*.parquet"))
     if seasons:
-        files = [f for f in files if any(f"season={s}" in str(f) for s in seasons)]
+        files = [f for f in files if any(f"season={s}" in f.parts for s in seasons)]
+    if months:
+        files = [f for f in files if any(f"month={m:02d}" in f.parts for m in months)]
     if not files:
-        return pd.DataFrame(columns=config.SILVER_COLUMNS)
-    df = pd.concat([pd.read_parquet(f) for f in files], ignore_index=True)
+        return pd.DataFrame(columns=columns or config.SILVER_COLUMNS)
+    cols = None if columns is None else sorted(set(columns) | {"ride_id"}, key=config.SILVER_COLUMNS.index)
+    df = pd.concat([pd.read_parquet(f, columns=cols) for f in files], ignore_index=True)
     # the same ride can appear in two source files (overlapping extracts): keep one, count it
     n_dup = int(df.duplicated("ride_id").sum())
     if n_dup:
-        bronze_db()["dq_results"].insert_one({"stage": "silver_read", "seasons": seasons, "cross_file_duplicates_dropped": n_dup,
+        bronze_db()["dq_results"].insert_one({"stage": "silver_read", "seasons": seasons, "months": months,
+                                              "cross_file_duplicates_dropped": n_dup,
                                               "note": "same ride_id in two source files (overlapping extracts)"})
-    return df.drop_duplicates("ride_id")
+    return df.drop_duplicates("ride_id").reset_index(drop=True)
 
 
 def read_silver_weather() -> pd.DataFrame:

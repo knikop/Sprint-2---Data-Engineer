@@ -51,19 +51,48 @@ CREATE TABLE IF NOT EXISTS gold.weather_daily (
     season          INTEGER, month INTEGER
 );
 
--- Operational tables: this is what a data engineer is asked about in an incident review
+-- MongoDB weather_raw (one document per month) landed as rows (one per hour): typed, keyed, with provenance.
+-- Loaded by src/mongo_to_pg.py with INSERT ... ON CONFLICT (ts) DO UPDATE (idempotent upsert).
+CREATE TABLE IF NOT EXISTS gold.weather_hourly (
+    ts                   TIMESTAMPTZ PRIMARY KEY,
+    temperature_2m       DOUBLE PRECISION,
+    precipitation        DOUBLE PRECISION,
+    rain                 DOUBLE PRECISION,
+    snowfall             DOUBLE PRECISION,
+    wind_speed_10m       DOUBLE PRECISION,
+    relative_humidity_2m DOUBLE PRECISION,
+    source_doc_id        TEXT NOT NULL,             -- _id of the weather_raw document the row came from
+    loaded_at            TIMESTAMPTZ DEFAULT now()
+);
+
+-- Operational tables: this is what a data engineer is asked about in an incident review.
+-- They are copies of MongoDB collections, fully reloaded on every run (delete all + insert all = idempotent).
 CREATE TABLE IF NOT EXISTS ops.schema_registry (
-    file_name TEXT, path TEXT, kind TEXT, sha256 TEXT, size_bytes BIGINT, columns TEXT,
+    sha256 TEXT PRIMARY KEY,                        -- one manifest document = one file
+    file_name TEXT, path TEXT, kind TEXT, size_bytes BIGINT, columns TEXT,
     schema_era TEXT, registered_at TEXT, processed BOOLEAN, rows_in DOUBLE PRECISION, rows_out DOUBLE PRECISION, processed_at TEXT
 );
 CREATE TABLE IF NOT EXISTS ops.dq_results (
-    stage TEXT, file TEXT, schema_era TEXT, rows_in DOUBLE PRECISION, rows_out DOUBLE PRECISION,
+    stage TEXT, file TEXT, schema_era TEXT, status TEXT, rows_in DOUBLE PRECISION, rows_out DOUBLE PRECISION,
     cleaning_log TEXT, warnings TEXT, partitions TEXT, year DOUBLE PRECISION, month DOUBLE PRECISION, partition TEXT,
-    seasons TEXT, cross_file_duplicates_dropped DOUBLE PRECISION, note TEXT
+    seasons TEXT, months TEXT, cross_file_duplicates_dropped DOUBLE PRECISION, note TEXT, error TEXT
 );
 CREATE TABLE IF NOT EXISTS ops.drift_report (
     ref_season INTEGER, cur_season INTEGER, metric TEXT, kind TEXT, value DOUBLE PRECISION, detail TEXT, flag TEXT, computed_at TEXT
 );
+
+-- Upgrade path: if an older version of this file was already applied, CREATE TABLE IF NOT EXISTS changes nothing,
+-- so add what is new. Every statement below is safe to re-run. (ops tables are rebuilt by every pipeline run.)
+ALTER TABLE ops.dq_results ADD COLUMN IF NOT EXISTS status TEXT;
+ALTER TABLE ops.dq_results ADD COLUMN IF NOT EXISTS error  TEXT;
+ALTER TABLE ops.dq_results ADD COLUMN IF NOT EXISTS months TEXT;
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'ops.schema_registry'::regclass AND contype = 'p') THEN
+        DELETE FROM ops.schema_registry;
+        ALTER TABLE ops.schema_registry ADD PRIMARY KEY (sha256);
+    END IF;
+END $$;
 
 -- Read-only role for analysts / the Sprint 1 dashboard pattern
 -- CREATE ROLE analyst_ro LOGIN PASSWORD 'change-me';
