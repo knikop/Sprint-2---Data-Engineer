@@ -62,7 +62,11 @@ class _JsonlCollection:
         self._write(cur)
 
     def find(self, flt: dict | None = None, projection=None):
-        return [d for d in self._read() if self._match(d, flt)]
+        rows = [d for d in self._read() if self._match(d, flt)]
+        if projection:   # exclusion projections only, e.g. {"_id": 0, "payload": 0}
+            drop = {k for k, v in projection.items() if not v}
+            rows = [{k: v for k, v in d.items() if k not in drop} for d in rows]
+        return rows
 
     def find_one(self, flt: dict | None = None, sort=None):
         rows = self.find(flt)
@@ -119,6 +123,8 @@ def bronze_db():
             return _bronze
         except Exception as exc:  # noqa: BLE001
             print(f"MongoDB unavailable ({type(exc).__name__}); using local JSONL store")
+    if config.REQUIRE_REMOTE:   # AI-assisted (Claude): fail loudly on servers instead of falling back
+        raise RuntimeError("MongoDB Atlas unreachable (or MONGODB_URI empty) and REQUIRE_REMOTE=1: refusing to fall back")
     _bronze = _JsonlDatabase(config.BRONZE / "_mongo_fallback")
     print("bronze store: local JSONL (data/bronze/_mongo_fallback)")
     return _bronze
@@ -143,10 +149,25 @@ def gold_engine():
             return _engine
         except Exception as exc:  # noqa: BLE001
             print(f"Postgres unavailable ({type(exc).__name__}); using local SQLite")
+    if config.REQUIRE_REMOTE:   # AI-assisted (Claude): fail loudly on servers instead of falling back
+        raise RuntimeError("Neon PostgreSQL unreachable (or DATABASE_URL empty) and REQUIRE_REMOTE=1: refusing to fall back")
     _engine = create_engine(f"sqlite:///{config.GOLD_SQLITE}")
     IS_SQLITE = True
     print(f"gold store: SQLite ({config.GOLD_SQLITE.name})")
     return _engine
+
+
+def reset() -> None:
+    """Forget the cached connections (tests and notebooks use it after changing config)."""
+    global _bronze, _engine, IS_SQLITE
+    _bronze = None; _engine = None; IS_SQLITE = False
+
+
+def store_names() -> dict:
+    """Which stores this run writes to, without printing any connection string."""
+    bronze_db(); gold_engine()
+    return {"bronze": "local JSONL" if isinstance(_bronze, _JsonlDatabase) else "MongoDB Atlas",
+            "gold": "local SQLite" if IS_SQLITE else "Neon PostgreSQL"}
 
 
 def qualify(table: str) -> str:
