@@ -5,6 +5,7 @@ run_pipeline.py — the orchestrator. One command, idempotent, re-runnable for a
   python -m src.run_pipeline --season 2023            # process the raw files whose name contains 2023, fetch weather Apr–Nov 2023
   python -m src.run_pipeline --season 2024 --month 6  # one month of weather + the 2024 file(s)
   python -m src.run_pipeline --drift 2021 2023        # drift report only
+  python -m src.run_pipeline --sample --drift 2021 2023   # everything, then the drift report
 
 Steps: bronze (register + weather) → silver (transform, validate, parquet) → gold (marts) → drift.
 Exit code 1 on a hard failure (schema drift, quality gate) so a scheduler can alert.
@@ -37,9 +38,10 @@ def find_station_file(rides_file: Path) -> Path | None:
 
 
 def rides_files(season: int | None) -> list[Path]:
-    files = sorted(p for p in (config.BRONZE / "bixi").rglob("*.csv") if "tation" not in p.name.lower())
-    if season:
-        files = [f for f in files if str(season) in f.name]
+    root = config.BRONZE / "bixi"
+    files = sorted(p for p in root.rglob("*.csv") if "tation" not in p.name.lower())
+    if season:   # match the season in the file name OR its folder (download_bixi puts files under bixi/<season>/)
+        files = [f for f in files if str(season) in str(f.relative_to(root))]
     return files
 
 
@@ -50,8 +52,14 @@ def main(argv=None) -> int:
     ap.add_argument("--drift", nargs=2, type=int, metavar=("REF", "CUR"))
     ap.add_argument("--skip-weather", action="store_true")
     a = ap.parse_args(argv)
-    t0 = time.time(); log_run("pipeline", "started", args=vars(a))
+    t0 = time.time()
     try:
+        log_run("pipeline", "started", args=vars(a))
+        if a.month and not a.season:
+            ap.error("--month needs --season")
+        if config.GCS_BUCKET:   # Path B: the container starts with an empty disk
+            from .gcs_sync import pull_bronze
+            print(f"pulled {pull_bronze(None if a.sample else a.season)} bronze files from the GCS bucket")
         if a.drift and not (a.sample or a.season):
             print(drift_report(*a.drift).to_string(index=False)); return 0
         # ---- bronze: weather
@@ -66,12 +74,13 @@ def main(argv=None) -> int:
         # ---- bronze → silver: rides
         files = rides_files(None if a.sample else a.season)
         if not files:
-            print("no rides files found in data/bronze/bixi — run src/download_bixi.py or src/make_sample_data.py"); return 1
+            print("no rides files found in data/bronze/bixi — unzip the sample data or run python -m src.download_bixi")
+            log_run("pipeline", "failed", error="no rides files"); return 1
         for f in files:
             res = process_rides_file(f, find_station_file(f))
             print(f"silver ← {f.name} [{res['schema_era']}] {res['rows_in']:,} → {res['rows_out']:,} rows; warnings: {res['warnings'] or 'none'}")
         # ---- gold
-        counts = load_gold(None if a.sample else [a.season]); print("gold:", counts)
+        counts = load_gold(None if a.sample else [a.season], month=None if a.sample else a.month); print("gold:", counts)
         # ---- drift
         if a.drift:
             print(drift_report(*a.drift).to_string(index=False))
@@ -80,7 +89,10 @@ def main(argv=None) -> int:
     except (SchemaDriftError, QualityGateError) as exc:
         log_run("pipeline", "failed", error=str(exc)); print("PIPELINE STOPPED:", exc); return 1
     except Exception as exc:  # noqa: BLE001
-        log_run("pipeline", "failed", error=repr(exc)); traceback.print_exc(); return 1
+        traceback.print_exc()
+        try: log_run("pipeline", "failed", error=repr(exc)[:2000])
+        except Exception: pass   # the bronze store itself may be what failed (REQUIRE_REMOTE)
+        return 1
 
 
 if __name__ == "__main__":
