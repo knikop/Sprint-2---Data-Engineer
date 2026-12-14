@@ -38,8 +38,10 @@ def register_file(path: Path, kind: str = "rides") -> dict:
     db = bronze_db()
     digest = sha256(path)
     existing = db["file_manifest"].find_one({"sha256": digest})
-    if existing:
-        return existing
+    if existing and existing.get("schema_era") != "UNKNOWN":
+        return existing                          # same bytes already registered: no-op
+    if existing:   # AI-assisted (Claude): UNKNOWN last time -> detect again (an era may have been registered since)
+        db["file_manifest"].delete_many({"sha256": digest})
     header = pd.read_csv(path, nrows=0).columns.tolist()
     try:
         era = detect_era(header) if kind == "rides" else "stations"
