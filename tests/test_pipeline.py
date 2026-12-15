@@ -92,3 +92,17 @@ def local_stores(tmp_path, monkeypatch):
     storage.reset()
     yield tmp_path
     storage.reset()
+
+
+def _era_b_file(path, n=300, seed=0):
+    rng = np.random.default_rng(seed)
+    start = pd.Timestamp("2021-06-01 07:00") + pd.to_timedelta(rng.integers(0, 20 * 86400, n), "s")
+    dur = rng.integers(120, 3000, n)
+    df = pd.DataFrame({"start_date": start.strftime("%Y-%m-%d %H:%M:%S"), "emplacement_pk_start": rng.integers(1, 30, n),
+                       "end_date": (start + pd.to_timedelta(dur, "s")).strftime("%Y-%m-%d %H:%M:%S"),
+                       "emplacement_pk_end": rng.integers(1, 30, n).astype(float), "duration_sec": dur, "is_member": rng.integers(0, 2, n)})
+    df.loc[:4, "emplacement_pk_end"] = np.nan                   # 5 bikes never docked
+    df.to_csv(path, index=False)
+    return df
+
+
