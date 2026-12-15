@@ -106,3 +106,15 @@ def _era_b_file(path, n=300, seed=0):
     return df
 
 
+def test_missing_end_code_is_null_not_a_fake_station():
+    """Fix 6: an empty end code must not become the station 'code:nan', and 6184.0 must equal 6184."""
+    assert clean_code(pd.Series([6184, 6184.0, " 6184 ", None, np.nan, ""])).tolist()[:3] == ["6184"] * 3
+    assert clean_code(pd.Series([None, np.nan, ""])).isna().all()
+    raw = pd.DataFrame({"start_date": ["2021-06-01 08:00:00"] * 2, "emplacement_pk_start": [10, 11],
+                        "end_date": ["2021-06-01 08:10:00"] * 2, "emplacement_pk_end": [12.0, np.nan],
+                        "duration_sec": [600, 600], "is_member": [1, 0]})
+    s = to_silver(raw, "era_b", "t.csv")
+    assert s["end_station_key"].iloc[0] == "code:12" and pd.isna(s["end_station_key"].iloc[1])
+    _, log = _clean(s)
+    assert log["missing_end_station"] == 1
+
