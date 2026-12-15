@@ -74,4 +74,5 @@ Real data (needs internet): `python -m src.download_bixi --seasons 2021 2023 202
 
 ## Data licences
 
-BIXI Montréal open data — CC BY 4.0 (Ville de Montréal open-data portal). Open-Meteo — CC BY 4.0. Neither contains personal data.
+- BIXI Montréal open data — CC BY 4.0, via the Ville de Montréal open-data portal.
+- Open-Meteo historical weather API — CC BY 4.0 (open-meteo.com).
