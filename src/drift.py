@@ -46,11 +46,11 @@ def level(p: float) -> str:
 
 
 def drift_report(ref_season: int, cur_season: int, sample: int = 200_000) -> pd.DataFrame:
-    rides = read_silver_rides([ref_season, cur_season])
+    rides = read_silver_rides([ref_season, cur_season], columns=["season", "start_ts", "duration_sec", "start_station_key",
+                                                                  "is_member", "start_lat", "schema_era"])
     ref = rides[rides["season"] == ref_season]; cur = rides[rides["season"] == cur_season]
     if ref.empty or cur.empty:
         raise RuntimeError(f"need silver data for both seasons {ref_season} and {cur_season}")
-    rng = np.random.default_rng(0)
     if len(ref) > sample: ref = ref.sample(sample, random_state=0)
     if len(cur) > sample: cur = cur.sample(sample, random_state=0)
     rows = []
@@ -74,8 +74,15 @@ def drift_report(ref_season: int, cur_season: int, sample: int = 200_000) -> pd.
     h_ref = ref["start_ts"].dt.tz_convert(config.TZ).dt.hour.values; h_cur = cur["start_ts"].dt.tz_convert(config.TZ).dt.hour.values
     p = psi(h_ref, h_cur, np.arange(0, 25)); add("hour_of_day", "psi", p, f"peak hour {np.bincount(h_ref).argmax()} -> {np.bincount(h_cur).argmax()}", level(p))
     p = psi_categorical(ref["start_station_key"], cur["start_station_key"])
-    add("start_station_mix", "psi", p, f"stations {ref['start_station_key'].nunique()} -> {cur['start_station_key'].nunique()} (keys differ across eras: codes vs names)", level(p))
-    wr = ref["start_ts"].dt.tz_convert(config.TZ).dt.weekday.values; wc = cur["start_ts"].dt.tz_convert(config.TZ).dt.weekday.values
+    # AI-assisted (Claude): before 2022 the key is a station code, after it a station name. Across the break no
+    # category can match, so the PSI measures the key change, not riders: flag it as an artifact, not as drift.
+    k_ref = set(ref["start_station_key"].dropna().str.split(":").str[0]); k_cur = set(cur["start_station_key"].dropna().str.split(":").str[0])
+    if k_ref != k_cur:
+        add("start_station_mix", "psi", p, f"stations {ref['start_station_key'].nunique()} -> {cur['start_station_key'].nunique()}; "
+            f"key type {sorted(k_ref)} -> {sorted(k_cur)}: categories cannot match, PSI not interpretable", "artifact")
+    else:
+        add("start_station_mix", "psi", p, f"stations {ref['start_station_key'].nunique()} -> {cur['start_station_key'].nunique()}", level(p))
+    wr = ref["start_ts"].dt.tz_convert(config.TZ).dt.day_of_week.values; wc = cur["start_ts"].dt.tz_convert(config.TZ).dt.day_of_week.values
     p = psi(wr, wc, np.arange(0, 8)); add("weekday", "psi", p, f"weekend share {np.mean(wr>=5):.2f} -> {np.mean(wc>=5):.2f}", level(p))
     vol_ref = rides[rides["season"] == ref_season].groupby(rides["start_ts"].dt.tz_convert(config.TZ).dt.date).size()
     vol_cur = rides[rides["season"] == cur_season].groupby(rides["start_ts"].dt.tz_convert(config.TZ).dt.date).size()
@@ -89,5 +96,5 @@ def drift_report(ref_season: int, cur_season: int, sample: int = 200_000) -> pd.
         except Exception: pass
     (rep.to_sql("drift_report", eng, schema="ops", if_exists="append", index=False) if not storage.IS_SQLITE else rep.to_sql("ops_drift_report", eng, if_exists="append", index=False))
     bronze_db()["drift_reports"].insert_one({"ref_season": ref_season, "cur_season": cur_season, "rows": rep.to_dict("records"), "at": now})
-    log_run("drift", "warning" if (rep["flag"].isin(["major", "broken", "changed"])).any() else "ok", ref=ref_season, cur=cur_season)
+    log_run("drift", "warning" if (rep["flag"].isin(["major", "moderate", "broken", "changed", "artifact"])).any() else "ok", ref=ref_season, cur=cur_season)
     return rep
