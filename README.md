@@ -41,37 +41,6 @@ Cloud twice: Compute Engine VM + cron, and Cloud Run Job + Cloud Scheduler.
 
 `data/` (bronze, silver, local fallbacks, logs) and `.env` are never committed.
 
-## Quick start (students)
-
-```bash
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env            # fill MONGODB_URI (Atlas) and DATABASE_URL (Neon); leave empty to run fully local
-unzip sprint2_sample_data.zip -d data/   # students: sample files → data/bronze/bixi + data/bronze/weather
-# instructor only: python -m src.make_sample_data regenerates them (≈ 15 s)
-python -m src.run_pipeline --sample --drift 2021 2023     # ≈ 80 s: bronze → silver → gold → drift
-python -m src.run_pipeline --drift 2023 2024
-pytest -q
-jupyter lab notebooks/00_student_template.ipynb
-```
-
-Without credentials the pipeline uses `data/bronze/_mongo_fallback/*.jsonl` and `data/gold.db` (SQLite) — same
-code, same tables. With Atlas + Neon it writes there. Create the Postgres schemas once: `psql "$DATABASE_URL" -f sql/schema.sql`
-(or let pandas create the tables on first load; the DDL is the reference).
-
-Real data (needs internet): `python -m src.download_bixi --seasons 2021 2023 2024` then
-`python -m src.run_pipeline --season 2023` (fetches weather Apr–Nov, processes the 2023 files).
-
-## Instructor notes
-
-- The sample replicates the real formats exactly (column names, `Code` quirk in 2019, `emplacement_pk_*` in 2021,
-  epoch-ms UTC in 2022+), so pipelines written against it run unchanged on the real downloads.
-- Planted defects and drift, with counts: `tests/ground_truth/ground_truth_sprint2.json`. Do not distribute it,
-  `src/make_sample_data.py`, or the solution notebook.
-- Solution verified from a fresh copy: make_sample_data → run_pipeline → pytest (7 passed) → executed notebook, zero errors.
-- Free tiers: Atlas M0 (512 MB) holds manifests, JSON and logs comfortably; rides never go to Mongo. Neon free tier holds the
-  marts (~0.5 M rows for four sample seasons; real seasons add ~0.3 M `station_day` rows each).
-
 ## Personal data and Law 25
 
 **Neither source contains personal data.** BIXI's open data has no user, card or member identifier, only times,
