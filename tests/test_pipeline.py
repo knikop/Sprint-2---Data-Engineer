@@ -149,3 +149,19 @@ def test_failing_gate_raises_quality_gate_error(local_stores):
     assert len(failed) == 1 and not list((config.SILVER / "rides").rglob("*.parquet"))
 
 
+def test_run_twice_changes_nothing(local_stores):
+    """Idempotency end to end on SQLite: same counts after a second run; exit code 0 both times."""
+    from src.run_pipeline import main
+    from sqlalchemy import text
+    _era_b_file(config.BRONZE / "bixi" / "2021_rides.csv")
+    pd.DataFrame({"pk": range(1, 30), "name": [f"S{i}" for i in range(1, 30)],
+                  "latitude": 45.5, "longitude": -73.6}).to_csv(config.BRONZE / "bixi" / "2021_stations.csv", index=False)
+    assert main(["--sample", "--skip-weather"]) == 0
+    q = "SELECT count(*), sum(rides), count(member_share) FROM gold_daily_rides"
+    with storage.gold_engine().connect() as c: before = c.execute(text(q)).fetchone()
+    assert main(["--sample", "--skip-weather"]) == 0
+    with storage.gold_engine().connect() as c: after = c.execute(text(q)).fetchone()
+    assert tuple(before) == tuple(after) and before[1] == 300
+    runs = storage.bronze_db()["pipeline_runs"].find({"step": "pipeline", "status": "ok"})
+    assert len(runs) == 2
+
