@@ -72,6 +72,15 @@ Real data (needs internet): `python -m src.download_bixi --seasons 2021 2023 202
 - Free tiers: Atlas M0 (512 MB) holds manifests, JSON and logs comfortably; rides never go to Mongo. Neon free tier holds the
   marts (~0.5 M rows for four sample seasons; real seasons add ~0.3 M `station_day` rows each).
 
+## Personal data and Law 25
+
+**Neither source contains personal data.** BIXI's open data has no user, card or member identifier, only times,
+stations and (until 2021) a member yes/no flag; Open-Meteo weather has none. If rides carried a user id, I would:
+pseudonymise it with a salted hash in bronze (salt in Secret Manager), keep it out of silver and gold, restrict bronze
+access to the pipeline's service account, set a retention period, and run a privacy impact assessment (EFVP) before
+any use, as Law 25 requires. Credentials are kept in `.env` (git-ignored) and Secret Manager, never in code, images,
+notebooks or screenshots.
+
 ## Data licences
 
 - BIXI Montréal open data — CC BY 4.0, via the Ville de Montréal open-data portal.
