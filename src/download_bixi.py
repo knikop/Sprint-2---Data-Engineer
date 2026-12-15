@@ -38,10 +38,19 @@ def discover() -> dict[int, str]:
         except requests.RequestException as exc:
             print(f"could not read {page}: {exc}"); continue
         for url in set(re.findall(r'https?://[^"\'\s>]+\.zip', html)):
-            m = re.search(r"(20[12]\d)", url)
-            if m:
-                links.setdefault(int(m.group(1)), url)
+            season = season_of(url)
+            # several zips can exist for one season (e.g. a mid-season and a full-season export):
+            # keep the one whose file name sorts last (…2023_12.zip beats …2023_06.zip)
+            if season and (season not in links or url.split("/")[-1] > links[season].split("/")[-1]):
+                links[season] = url
     return dict(sorted(links.items()))
+
+
+def season_of(url: str) -> int | None:
+    """Season from the zip's FILE NAME. The URL path also holds the upload date (…/uploads/2023/06/Historique-BIXI-2021.zip),
+    which is not the season.  AI-assisted (Claude) — reviewed and adapted by Konstantinos Nikopoulos"""
+    m = re.search(r"(20[12]\d)", url.split("/")[-1])
+    return int(m.group(1)) if m else None
 
 
 def download(url: str, season: int) -> Path:
@@ -72,7 +81,7 @@ def main():
     a = ap.parse_args()
     if a.urls:
         for u in a.urls:
-            m = re.search(r"(20[12]\d)", u); download(u, int(m.group(1)) if m else 0)
+            download(u, season_of(u) or 0)
         return
     links = discover()
     if a.list or not links:

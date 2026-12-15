@@ -36,7 +36,7 @@ def _load_env() -> None:
 _load_env()
 MONGODB_URI = os.environ.get("MONGODB_URI", "").strip()
 DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
-# AI-assisted (Claude) — reviewed and adapted by Konstantinod Nikopoulos
+# AI-assisted (Claude) — reviewed and adapted by Konstantinos Nikopoulos
 # SQLAlchemy 2 reads "postgresql://" as the psycopg2 driver, which requirements.txt does not install;
 # without this line the pipeline would silently fall back to SQLite. Neon's console gives the plain form.
 if DATABASE_URL.startswith("postgresql://") or DATABASE_URL.startswith("postgres://"):
