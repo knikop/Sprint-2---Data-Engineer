@@ -70,3 +70,12 @@ def test_psi_detects_shift():
 def test_sample_traps_match_ground_truth():
     gt = json.loads(GT.read_text(encoding="utf-8"))["planted_traps"]
     assert gt["era_a_cross_file_duplicates"] == 500 and gt["era_b_end_before_start"] == 300
+
+
+# --------------------------------------------------------------------------------------------------------------
+# Tests added for the fixes. AI-assisted (Claude) — reviewed and adapted by Konstantinos Nikopoulos.
+# They run fully offline: the fixture points every path at a temporary folder and forces the JSONL + SQLite
+# fallbacks, so they never touch data/, MongoDB Atlas or Neon.
+from src import storage
+from src.schema_registry import clean_code
+
