@@ -79,3 +79,16 @@ def test_sample_traps_match_ground_truth():
 from src import storage
 from src.schema_registry import clean_code
 
+
+@pytest.fixture
+def local_stores(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "ROOT", tmp_path); monkeypatch.setattr(config, "DATA", tmp_path / "data")
+    monkeypatch.setattr(config, "BRONZE", tmp_path / "data" / "bronze"); monkeypatch.setattr(config, "SILVER", tmp_path / "data" / "silver")
+    monkeypatch.setattr(config, "GOLD_SQLITE", tmp_path / "data" / "gold.db")
+    monkeypatch.setattr(config, "MONGODB_URI", ""); monkeypatch.setattr(config, "DATABASE_URL", "")
+    monkeypatch.setattr(config, "REQUIRE_REMOTE", False); monkeypatch.setattr(config, "GCS_BUCKET", "")
+    for p in (config.BRONZE / "bixi", config.BRONZE / "weather", config.SILVER / "rides", config.SILVER / "weather"):
+        p.mkdir(parents=True, exist_ok=True)
+    storage.reset()
+    yield tmp_path
+    storage.reset()
