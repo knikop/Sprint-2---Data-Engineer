@@ -165,3 +165,11 @@ def test_run_twice_changes_nothing(local_stores):
     runs = storage.bronze_db()["pipeline_runs"].find({"step": "pipeline", "status": "ok"})
     assert len(runs) == 2
 
+
+def test_remote_guard_refuses_fallback(local_stores, monkeypatch):
+    """Fix 2: with REQUIRE_REMOTE=1 and no reachable store, the run must fail instead of using SQLite."""
+    monkeypatch.setattr(config, "REQUIRE_REMOTE", True)
+    with pytest.raises(RuntimeError, match="REQUIRE_REMOTE"):
+        storage.gold_engine()
+
+
