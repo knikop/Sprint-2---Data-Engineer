@@ -1,15 +1,17 @@
-# Sprint 2 · Data Engineer — Mobilité Montréal: the BIXI + weather pipeline
+# Mobilité Montréal — BIXI + weather pipeline
 
-**420-977-VA · AI Development Project · LEA.EU Data Science & AI · Vanier College** · Instructor: Steve Ataky, Ph.D.
+**420-977-VA · AI Development Project · Sprint 2 · Data Engineer**
+Vanier College · LEA.EU Data Science & AI · Instructor: Steve Ataky, Ph.D.
+Author: **Konstantinos Nikopoulos** · Submitted: Sun 20 Dec 2026 · Individual submission
 
-Studio Mobilité is building the City of Montréal's mobility data platform. First sources: **BIXI open trip data**
-(one file per season since 2014, in **three incompatible formats**) and **hourly weather** from the Open-Meteo
-archive API. You build the monthly pipeline — bronze (files + MongoDB) → silver (uniform parquet, validated) →
-gold (PostgreSQL marts) — idempotent, gated, drift-aware, scheduled on GCP with and without Docker.
+A scheduled, idempotent batch pipeline for the City of Montréal's mobility platform. BIXI trip files (three
+incompatible formats since 2014) and Open-Meteo hourly weather land in **bronze** (raw files + MongoDB Atlas), are mapped
+to one schema and validated in **silver** (parquet), and are loaded as marts into **gold** (Neon PostgreSQL). Unknown
+formats and failed quality gates stop the run with exit code 1; a drift report compares seasons. It runs on Google
+Cloud twice: Compute Engine VM + cron, and Cloud Run Job + Cloud Scheduler.
 
-Read `docs/Sprint2_Brief_Mobilite_Montreal.docx` first: problem, requirements per layer, deliverables, rubric.
+![architecture](docs/architecture.png)
 
-## Package contents
 
 ```
 sprint2/
