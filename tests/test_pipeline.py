@@ -137,3 +137,15 @@ def test_unknown_file_is_detected_again_after_registration(local_stores):
     finally:
         del schema_registry.ERAS["era_test"]
 
+
+def test_failing_gate_raises_quality_gate_error(local_stores):
+    """Fix 4: a failed pandera check must raise QualityGateError and be recorded in dq_results."""
+    from src.silver import process_rides_file, QualityGateError
+    f = config.BRONZE / "bixi" / "2021_bad.csv"
+    df = _era_b_file(f); df.loc[10:19, "is_member"] = 2; df.to_csv(f, index=False)
+    with pytest.raises(QualityGateError, match="is_member"):
+        process_rides_file(f)
+    failed = storage.bronze_db()["dq_results"].find({"status": "gate_failed"})
+    assert len(failed) == 1 and not list((config.SILVER / "rides").rglob("*.parquet"))
+
+
