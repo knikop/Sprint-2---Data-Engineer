@@ -12,30 +12,34 @@ Cloud twice: Compute Engine VM + cron, and Cloud Run Job + Cloud Scheduler.
 
 ![architecture](docs/architecture.png)
 
+## Repository layout
 
 ```
-sprint2/
-├── README.md · requirements.txt · .env.example · Dockerfile · .dockerignore
+├── README.md · requirements.txt · environment.yml · .env.example · .gitignore · Dockerfile · .dockerignore
 ├── src/
-│   ├── config.py            paths, env, constants (timezone, silver schema)
-│   ├── storage.py           MongoDB (Atlas) or JSONL fallback · Neon PostgreSQL or SQLite fallback
+│   ├── config.py            paths, .env loading, constants (timezone, silver schema)
+│   ├── storage.py           MongoDB Atlas or local JSONL · Neon or local SQLite · REQUIRE_REMOTE guard
 │   ├── schema_registry.py   era detection (era_a / era_b / era_c), adapters → uniform schema, SchemaDriftError
 │   ├── bronze.py            file manifest (sha256), Open-Meteo fetch, weather_raw, run log
-│   ├── silver.py            cleaning rules with counts, pandera gates, parquet partitions, weather tidy-up
-│   ├── gold.py              marts (daily_rides, hourly_profile, station_day, weather_daily, ops.*) — delete-insert loads
+│   ├── silver.py            cleaning rules with counts, pandera hard gates, warnings, parquet partitions, weather
+│   ├── gold.py              marts, delete-insert by (season, month), ops tables
+│   ├── mongo_to_pg.py       MongoDB weather_raw → gold.weather_hourly (inventory, flatten, upsert, provenance)
 │   ├── drift.py             schema drift · KPI continuity · PSI/KS distribution drift → ops.drift_report
-│   ├── run_pipeline.py      the CLI the scheduler calls (exit 0 ok / 1 stopped)
-│   ├── download_bixi.py     real data: discovers the season zips on bixi.com and downloads them
-│   └── make_sample_data.py  INSTRUCTOR: seeded replica of the three formats + weather JSON + planted defects
-├── sql/schema.sql           gold + ops DDL for Neon
-├── tests/                   pytest (registry, cleaning rules, PSI, e2e on sample); ground_truth/ INSTRUCTOR ONLY
+│   ├── run_pipeline.py      the CLI the schedulers call (exit 0 ok / 1 stopped)
+│   ├── gcs_sync.py          Path B: pulls one season's bronze files from the GCS bucket at run time
+│   └── download_bixi.py     real data: finds and downloads the season zips from bixi.com
+├── sql/schema.sql           gold + ops DDL (matches every table the pipeline loads)
+├── tests/test_pipeline.py   pytest: registry, cleaning rules, gates, idempotency, weather, PSI (offline)
 ├── notebooks/
 │   ├── 00_student_template.ipynb
-│   └── 01_solution_pipeline_walkthrough.ipynb   INSTRUCTOR ONLY — executed end to end on the sample
-├── docs/
-│   ├── Sprint2_Brief_Mobilite_Montreal.docx · architecture.svg · deploy_guide.md
-└── tools/                   build scripts for notebooks and brief (instructor)
+│   └── pipeline_walkthrough.ipynb   evidence for every layer, executed with outputs
+└── docs/
+    ├── architecture.svg / .png · design_decisions.md · LIMITATIONS.md · executive_summary.pdf
+    ├── deploy_guide.md · deploy_evidence/   (scheduler configs, ok and failed logs per path, real-data logs)
+    └── Sprint2_Roadmap_interactive.html
 ```
+
+`data/` (bronze, silver, local fallbacks, logs) and `.env` are never committed.
 
 ## Quick start (students)
 
