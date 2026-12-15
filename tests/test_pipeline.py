@@ -118,3 +118,22 @@ def test_missing_end_code_is_null_not_a_fake_station():
     _, log = _clean(s)
     assert log["missing_end_station"] == 1
 
+
+def test_unknown_file_is_detected_again_after_registration(local_stores):
+    """Fix 3: a file registered as UNKNOWN must not stay UNKNOWN forever."""
+    from src.bronze import register_file
+    from src import schema_registry
+    f = config.BRONZE / "bixi" / "new_format_2025.csv"
+    pd.DataFrame({"ride_id": [1], "started_at": ["2025-06-01 08:00"]}).to_csv(f, index=False)
+    with pytest.raises(SchemaDriftError):
+        register_file(f)
+    schema_registry.ERAS["era_test"] = {"ride_id", "started_at"}       # an engineer registers the new era
+    try:
+        doc = register_file(f)
+        assert doc["schema_era"] == "era_test"
+        assert storage.bronze_db()["file_manifest"].count_documents({}) == 1
+        assert register_file(f)["schema_era"] == "era_test"             # and re-registering is a no-op
+        assert storage.bronze_db()["file_manifest"].count_documents({}) == 1
+    finally:
+        del schema_registry.ERAS["era_test"]
+
