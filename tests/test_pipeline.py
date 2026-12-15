@@ -173,3 +173,17 @@ def test_remote_guard_refuses_fallback(local_stores, monkeypatch):
         storage.gold_engine()
 
 
+def test_weather_gaps_dst_and_overlap(local_stores):
+    """Weather: missing hours stay NULL, re-fetched hours are dropped, the DST fall-back hour is kept twice."""
+    from src.bronze import load_weather_file
+    from src.silver import process_weather
+    t = [x.strftime("%Y-%m-%dT%H:%M") for x in pd.date_range("2023-11-01", periods=30 * 24, freq="h")]
+    i = t.index("2023-11-05T01:00"); t = t[:i + 1] + [t[i]] + t[i + 1:]          # 01:00 twice (EDT, then EST)
+    t = t[:50] + t[56:]                                                           # six missing hours
+    t = t + t[-24:]                                                               # 24-hour re-fetch overlap
+    n = len(t); vals = [float(k % 30) for k in range(n - 24)]; vals += vals[-24:]
+    h = {"time": t, **{v: vals for v in ["temperature_2m", "precipitation", "rain", "snowfall", "wind_speed_10m", "relative_humidity_2m"]}}
+    f = config.BRONZE / "weather" / "open-meteo_2023-11.json"; f.write_text(json.dumps({"hourly": h}))
+    load_weather_file(f)
+    log = process_weather(2023, 11)["cleaning_log"]
+    assert log["duplicate_hours"] == 24 and log["missing_hours_filled_nan"] == 6 and log["rows_out"] == 721
