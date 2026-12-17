@@ -1,0 +1,8 @@
+rm data/bronze/bixi/000_fake_newformat_2024.csv
+done in 12.0s
+exit=0 2026-12-17T02:30:17+00:00
+bronze store: MongoDB Atlas
+pulled 0 bronze files from the GCS bucket
+PIPELINE STOPPED: 000_fake_newformat_2024.csv: header ['ride_id', 'started_at'] matches no registered era. Register the new era in schema_registry.py before proces
+sing.
+exit=1 2026-12-17T02:40:05+00:00

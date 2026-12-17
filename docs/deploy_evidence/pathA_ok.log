@@ -1,0 +1,8 @@
+bronze store: MongoDB Atlas
+pulled 0 bronze files from the GCS bucket
+silver ← DonneesOuvertes2024.csv [era_c] 25,877 → 25,477 rows; warnings: ['3 day(s) without rides between first and last day: 2024-07-10 to 2024-07-12']
+gold store: Neon PostgreSQL
+gold: {'gold.daily_rides': 30, 'gold.station_day': 1793, 'gold.hourly_profile': 24, 'gold.weather_daily': 30, 'ops.schema_registry': 9, 'ops.dq_results': 114, 'gol
+d.weather_hourly': 14683}
+done in 12.0s
+exit=0 2026-12-17T02:30:17+00:00

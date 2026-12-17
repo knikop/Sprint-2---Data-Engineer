@@ -1,0 +1,2 @@
+15 6 1 * * cd /home/g2003knikop/Sprint-2---Data-Engineer && .venv/bin/python -m src.run_pipeline --season 2024 --month 6 >> data/logs/cron.log 2>&1; echo "exit=$? 
+$(date -Is)" >> data/logs/cron.log
