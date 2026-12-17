@@ -1,0 +1,44 @@
+X
+JOB: mobilite-etl
+EXECUTION: mobilite-etl-8sqg8
+REGION: northamerica-northeast1
+RUNNING: 0
+COMPLETE: 0 / 1
+CREATED: 2026-12-17 04:46:15 UTC
+RUN BY: 899487984812-compute@developer.gserviceaccount.com
+
+X
+JOB: mobilite-etl
+EXECUTION: mobilite-etl-8r9r8
+REGION: northamerica-northeast1
+RUNNING: 0
+COMPLETE: 0 / 1
+CREATED: 2026-12-17 04:19:40 UTC
+RUN BY: 899487984812-compute@developer.gserviceaccount.com
+
+✔
+JOB: mobilite-etl
+EXECUTION: mobilite-etl-8xjjv
+REGION: northamerica-northeast1
+RUNNING: 0
+COMPLETE: 1 / 1
+CREATED: 2026-12-17 04:09:24 UTC
+RUN BY: 899487984812-compute@developer.gserviceaccount.com
+
+✔
+JOB: mobilite-etl
+EXECUTION: mobilite-etl-j5qlb
+REGION: northamerica-northeast1
+RUNNING: 0
+COMPLETE: 1 / 1
+CREATED: 2026-12-17 04:08:53 UTC
+RUN BY: 899487984812-compute@developer.gserviceaccount.com
+
+✔
+JOB: mobilite-etl
+EXECUTION: mobilite-etl-zvm9r
+REGION: northamerica-northeast1
+RUNNING: 0
+COMPLETE: 1 / 1
+CREATED: 2026-12-17 04:00:03 UTC
+RUN BY: <my account>

@@ -14,7 +14,7 @@ check that no connection string, password or API key appears in it.**
 | `pathB_failed.log` | The fake-header file: `PIPELINE STOPPED`, execution marked failed | ☐ |
 | `pathB_idempotency.txt` | Same counts before and after two executions | ☐ |
 | `pathB_alert_policy.png`, `pathB_incident.png` | Alert policy on failed executions and the incident it opened | ☐ |
-| `atlas_collections.png` | Atlas collections (no connection string visible) | ☐ |
+| `pathB_executions` | Executions conducted within Cloud Shell | ☐ |
 | `real_data/real_2021.log`, `real_2023.log`, `real_2024.log` | Real seasons: rows per file, times, `exit=0` | ☐ |
 | `real_data/real_drift_2021_2023.log`, `real_drift_2023_2024.log` | Drift reports on real data | ☐ |
 
