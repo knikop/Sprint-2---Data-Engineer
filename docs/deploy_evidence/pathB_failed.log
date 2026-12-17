@@ -1,0 +1,9 @@
+bronze store: MongoDB Atlas
+pulled 7 bronze files from the GCS bucket
+PIPELINE STOPPED: 000_fake_newformat_2024.csv: header ['ride_id', 'started_at'] matches no registered era. Register the new era in schema_registry.py before processing.
+Container called exit(1).
+bronze store: MongoDB Atlas
+pulled 7 bronze files from the GCS bucket
+PIPELINE STOPPED: 000_fake_newformat_2024.csv: header ['ride_id', 'started_at'] matches no registered era. Register the new era in schema_registry.py before processing.
+Container called exit(1).
+

@@ -1,0 +1,30 @@
+Path B (Cloud Run Job) idempotency check: season 2024, month 6
+
+Executions (gcloud run jobs executions list):
+  mobilite-etl-zvm9r   2026-12-17 04:00:03 UTC   manual (gcloud run jobs execute)   1/1 complete
+  mobilite-etl-j5qlb   2026-12-17 04:08:53 UTC   Cloud Scheduler                    1/1 complete
+  mobilite-etl-8xjjv   2026-12-17 04:09:24 UTC   Cloud Scheduler                    1/1 complete
+
+Neon query after all 3 runs:
+  mart            count   sum / distinct
+  daily_rides     30      5168
+  station_day     1793    5168
+  weather_hourly  14683   14683
+
+[{
+  "mart": "daily_rides",
+  "count": 30,
+  "sum": 5168
+}, {
+  "mart": "station_day",
+  "count": 1793,
+  "sum": 5168
+}, {
+  "mart": "weather_hourly",
+  "count": 14683,
+  "sum": 14683
+}]
+
+Same as pathA_idempotency.txt: yes
+Result: running the same month 3 times leaves identical row counts and sums,
+because gold uses delete-insert by (season, month) and weather_hourly uses UPSERT on ts.
