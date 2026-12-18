@@ -219,7 +219,9 @@ access to the pipeline's service account, set a retention period, and run a priv
 any use, as Law 25 requires. Credentials are kept in `.env` (git-ignored) and Secret Manager, never in code, images,
 notebooks or screenshots.
 
+
 ## Data licences
 
 - BIXI Montréal open data — CC BY 4.0, via the Ville de Montréal open-data portal.
 - Open-Meteo historical weather API — CC BY 4.0 (open-meteo.com).
+
