@@ -182,6 +182,23 @@ The terminal shows nothing while a season runs (7–27 minutes). Read a log with
 April–November from Open-Meteo. Each file is streamed in chunks of 250 000 rows, so a 13 M-ride season fits in a
 laptop's memory.
 
+## Results
+
+Real data: BIXI open data for 2021, 2023 and 2024, run on a laptop (Windows, 250 000-row chunks) into Atlas + Neon.
+Logs: [`docs/deploy_evidence/real_data/`](docs/deploy_evidence/real_data/).
+
+| | Sample (synthetic) | Real data |
+|---|---|---|
+| Seasons | 2019, 2021, 2023, 2024 | 2021, 2023, 2024 |
+| Rides in → kept in silver | see notebook §3 | 2021: 5,566,351 → 5,481,219 · 2023: 11,790,840 → 11,523,690 · 2024: 13,275,326 → 13,028,484 (30.0 M rides kept) |
+| Rows removed | 14 planted defects found and counted (§3) | 1.5 % (2021), 2.3 % (2023), 1.9 % (2024); per-rule counts in `ops.dq_results.cleaning_log` |
+| Real defect the sample did not have | | rides with a blank start station in the 2023 file stopped the run at the hard gate (`real_2023_gate_failed.log`); now dropped and counted as `missing_start_station_dropped` |
+| Days with rides | | 221 (2021), 264 (2023, into December), 366 (2024, winter service) |
+| Idempotency (same month twice) | identical counts (§4) | identical counts on both GCP paths (`pathA_/pathB_idempotency.txt`) |
+| Drift 2021 → 2023 | schema changed, member flag broken, station mix = artifact | same: era_b → era_c, `is_member` broken, station mix flagged artifact (code vs name keys); duration median 10.8 → 10.6 min, peak hour 17 h, both stable; rides/day 24,802 → 43,650 (growth) |
+| Drift 2023 → 2024 | | same era; station mix moderate (PSI 0.14, 927 → 1,066 stations); duration 10.6 → 10.5 min, stable; rides/day flagged decline (43,650 → 35,597) but this is a season-length effect: April–November only, 49,059 → 51,906 rides/day (+5.8 %) and 11.43 M → 12.67 M rides (+10.8 %) |
+| Run time (laptop) | seconds | 7.8 min (2021), 21.9 min (2023), 27.1 min (2024) |
+
 
 ## Personal data and Law 25
 
