@@ -14,29 +14,71 @@ Cloud twice: Compute Engine VM + cron, and Cloud Run Job + Cloud Scheduler.
 
 ## Repository layout
 
+Items marked *(git-ignored)* exist on your machine but are never committed.
+
 ```
-├── README.md · requirements.txt · environment.yml · .env.example · .gitignore · Dockerfile · .dockerignore
-├── src/
-│   ├── config.py            paths, .env loading, constants (timezone, silver schema)
-│   ├── storage.py           MongoDB Atlas or local JSONL · Neon or local SQLite · REQUIRE_REMOTE guard
-│   ├── schema_registry.py   era detection (era_a / era_b / era_c), adapters → uniform schema, SchemaDriftError
-│   ├── bronze.py            file manifest (sha256), Open-Meteo fetch, weather_raw, run log
-│   ├── silver.py            cleaning rules with counts, pandera hard gates, warnings, parquet partitions, weather
-│   ├── gold.py              marts, delete-insert by (season, month), ops tables
-│   ├── mongo_to_pg.py       MongoDB weather_raw → gold.weather_hourly (inventory, flatten, upsert, provenance)
-│   ├── drift.py             schema drift · KPI continuity · PSI/KS distribution drift → ops.drift_report
-│   ├── run_pipeline.py      the CLI the schedulers call (exit 0 ok / 1 stopped)
-│   ├── gcs_sync.py          Path B: pulls one season's bronze files from the GCS bucket at run time
-│   └── download_bixi.py     real data: finds and downloads the season zips from bixi.com
-├── sql/schema.sql           gold + ops DDL (matches every table the pipeline loads)
-├── tests/test_pipeline.py   pytest: registry, cleaning rules, gates, idempotency, weather, PSI (offline)
+Sprint-2---Data-Engineer/
+├── .pytest_cache/                         pytest's cache (git-ignored)
+├── app/                                   TODO: describe what this folder holds, or delete it
+├── data/                                  every data file (git-ignored)
+│   ├── _real/                             real BIXI downloads parked while the sample was in use
+│   ├── _sample_backup/                    the synthetic sample, set aside before the real-data run
+│   ├── bronze/                            raw files: bixi/<season>/ CSVs, weather/ JSON, _mongo_fallback/ (local mode only)
+│   ├── logs/                              run logs (cron.log on the VM)
+│   └── silver/                            cleaned parquet: rides/season=YYYY/month=MM/, weather/
+├── docs/
+│   ├── deploy_evidence/                   proof of both GCP paths and of the real-data run
+│   │   ├── README.md                      evidence checklist and Path A vs Path B comparison table
+│   │   ├── pathA_crontab.txt
+│   │   ├── pathA_ok.log
+│   │   ├── pathA_failed.log
+│   │   ├── pathA_idempotency.txt
+│   │   ├── pathB_scheduler.yaml
+│   │   ├── pathB_ok.log
+│   │   ├── pathB_failed.log
+│   │   ├── pathB_executions.txt
+│   │   ├── pathB_idempotency.txt
+│   │   ├── pathB_alert_policy.png
+│   │   ├── pathB_incident.png
+│   │   └── real_data/                     real_2021.log, real_2023_gate_failed.log, real_2023.log, real_2024.log, real_drift_*.log
+│   ├── architecture.png                   architecture diagram (image)
+│   ├── architecture.svg                   architecture diagram (source)
+│   ├── deploy_guide.md                    step-by-step deployment of Path A and Path B, with troubleshooting
+│   ├── design_decisions.md                five design decisions and the alternatives rejected
+│   ├── executive_summary.md               one-page summary for the City (exported as executive_summary.pdf)
+│   ├── LIMITATIONS.md                     what the marts cannot say, negative results, data to request
+│   ├── Sprint2_Brief_Mobilite_Montreal.pdf    the course brief
+│   └── Sprint2_Roadmap_interactive.html       the course roadmap
 ├── notebooks/
-│   ├── 00_student_template.ipynb
-│   └── pipeline_walkthrough.ipynb   evidence for every layer, executed with outputs
-└── docs/
-    ├── architecture.svg / .png · design_decisions.md · LIMITATIONS.md · executive_summary.pdf
-    ├── deploy_guide.md · deploy_evidence/   (scheduler configs, ok and failed logs per path, real-data logs)
-    └── Sprint2_Roadmap_interactive.html
+│   └── pipeline_walkthrough.ipynb         evidence for every layer (sections 1–8 on the sample, 9 on real data)
+├── sql/
+│   └── schema.sql                         gold + ops tables for Neon (safe to re-run)
+├── src/
+│   ├── __pycache__/                       compiled Python (git-ignored)
+│   ├── bronze.py                          file manifest (sha256), Open-Meteo fetch, weather_raw, run log
+│   ├── config.py                          paths, .env loading, constants (timezone, season months, silver columns)
+│   ├── download_bixi.py                   downloads the real season zips from bixi.com into data/bronze/bixi/<season>/
+│   ├── drift.py                           schema drift, KPI continuity, PSI/KS distribution drift → ops.drift_report
+│   ├── gcs_sync.py                        pulls one season's bronze files from the GCS bucket at run time (GCP only)
+│   ├── gold.py                            marts, delete-insert by (season, month), ops tables
+│   ├── mongo_to_pg.py                     MongoDB weather_raw → gold.weather_hourly (flatten, upsert, provenance)
+│   ├── run_pipeline.py                    the command the schedulers call (exit 0 ok / 1 stopped)
+│   ├── schema_registry.py                 era detection (era_a / era_b / era_c), adapters → one schema, SchemaDriftError
+│   ├── silver.py                          cleaning rules with counts, pandera hard gates, warnings, parquet, weather
+│   └── storage.py                         MongoDB Atlas or local JSONL, Neon or local SQLite, REQUIRE_REMOTE guard
+├── tests/
+│   ├── __pycache__/                       compiled Python (git-ignored)
+│   └── test_pipeline.py                   pytest: registry, cleaning rules, gates, idempotency, weather, PSI (offline)
+├── tools/
+│   └── make_sample_data.py                generates the synthetic stand-in sample (AI-generated)
+├── .dockerignore                          keeps data/, notebooks/, docs/ and .env out of the Docker image
+├── .env                                   your connection strings (git-ignored, never committed)
+├── .env.example                           template for .env
+├── .gitignore
+├── Dockerfile                             Path B container (python:3.12-slim)
+├── environment.yml                        conda environment "mobilite"
+├── README.md
+└── requirements.txt                       pip dependencies (used by the VM and the Docker image)
 ```
 
 `data/` (bronze, silver, local fallbacks, logs) and `.env` are never committed.
