@@ -60,6 +60,18 @@ def test_cleaning_rules_count_what_they_fix():
     RideSchema.validate(out)
 
 
+def test_missing_start_station_is_dropped_and_counted():
+    # real 2023 data has rides with a blank STARTSTATIONNAME; they are dropped and counted, not a run-stopping error
+    ts = pd.Series(pd.date_range("2023-06-01 08:00", periods=4, freq="h", tz=config.TZ))
+    df = pd.DataFrame({"ride_id": list("abcd"), "season": 2023, "month": 6, "start_ts": ts, "end_ts": ts + pd.Timedelta(minutes=10),
+                       "duration_sec": 600.0, "start_station_key": pd.array(["name:a", None, "name:None", "name:a"], dtype="string"),
+                       "end_station_key": "name:b", "start_lat": 45.5, "start_lon": -73.6, "end_lat": 45.5, "end_lon": -73.6,
+                       "is_member": np.nan, "source_file": "t", "schema_era": "era_c"})
+    out, log = _clean(df)
+    assert log["missing_start_station_dropped"] == 2 and len(out) == 2
+    RideSchema.validate(out)
+
+
 def test_psi_detects_shift():
     rng = np.random.default_rng(0)
     a = rng.lognormal(6.6, .55, 50000); b = rng.lognormal(6.6, .55, 50000); c = rng.lognormal(6.35, .55, 50000)

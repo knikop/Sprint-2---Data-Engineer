@@ -27,6 +27,7 @@ GATES = {
     "min_duration_sec": 60,        # and < 1 min
     "max_null_share_end": 0.02,    # rides with no end station (bike not docked)
     "max_dup_share": 0.05,         # exact duplicates across files
+    "max_drop_share_start": 0.01,  # rides with no start station (dropped)
     "lat_range": (45.3, 45.8), "lon_range": (-74.1, -73.3),
 }
 
@@ -78,6 +79,12 @@ def _clean(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     fake = df["end_station_key"].isin(["name:None", "name:nan", "code:nan", "code:None"])
     log["missing_end_station"] = int(df["end_station_key"].isna().sum() + fake.sum())
     df.loc[fake, "end_station_key"] = None
+    # 6b. missing START station → drop the ride and count it. A ride that cannot be placed at a station cannot be
+    #     counted in station_day or daily departures. The real 2023 file has some (blank STARTSTATIONNAME). Above
+    #     GATES["max_drop_share_start"] it becomes a warning; the pandera not-null check stays as the backstop.
+    fake = df["start_station_key"].isin(["name:None", "name:nan", "name:", "code:nan", "code:None", "code:"])
+    no_start = df["start_station_key"].isna() | fake
+    log["missing_start_station_dropped"] = int(no_start.sum()); df = df[~no_start]
     # 7. exact duplicates (same ride_id) within the chunk
     d = df.duplicated("ride_id"); log["duplicates_in_file"] = int(d.sum()); df = df[~d]
     log["rows_out"] = len(df)
@@ -90,6 +97,8 @@ def _soft_gates(log: dict, n_in: int) -> list[str]:
         warnings.append(f"duplicate share {log['duplicates_in_file']/n_in:.1%} > {GATES['max_dup_share']:.0%}")
     if n_in and log["missing_end_station"] / n_in > GATES["max_null_share_end"]:
         warnings.append(f"missing end station {log['missing_end_station']/n_in:.1%} > {GATES['max_null_share_end']:.0%}")
+    if n_in and log.get("missing_start_station_dropped", 0) / n_in > GATES["max_drop_share_start"]:
+        warnings.append(f"missing start station {log['missing_start_station_dropped']/n_in:.1%} > {GATES['max_drop_share_start']:.0%}")
     return warnings
 
 

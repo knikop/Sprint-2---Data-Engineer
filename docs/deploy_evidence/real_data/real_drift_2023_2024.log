@@ -1,0 +1,13 @@
+bronze store: MongoDB Atlas
+gold store: Neon PostgreSQL
+ ref_season  cur_season                    metric           kind     value                                detail     flag                      computed_at
+       2023        2024                schema_era         schema       NaN                ['era_c'] -> ['era_c']     same 2026-12-18T02:48:33.771946+00:00
+       2023        2024    is_member_availability kpi_continuity  0.000000           non-null share 0.00 -> 0.00       ok 2026-12-18T02:48:33.771946+00:00
+       2023        2024    start_lat_availability kpi_continuity  0.004060           non-null share 1.00 -> 1.00       ok 2026-12-18T02:48:33.771946+00:00
+       2023        2024 duration_sec_availability kpi_continuity -0.000575           non-null share 1.00 -> 0.99       ok 2026-12-18T02:48:33.771946+00:00
+       2023        2024              duration_sec            psi  0.000401 median 10.6 -> 10.5 min; KS p=0.00013   stable 2026-12-18T02:48:33.771946+00:00
+       2023        2024               hour_of_day            psi  0.002594                    peak hour 17 -> 17   stable 2026-12-18T02:48:33.771946+00:00
+       2023        2024         start_station_mix            psi  0.137854                  stations 927 -> 1066 moderate 2026-12-18T02:48:33.771946+00:00
+       2023        2024                   weekday            psi  0.001134            weekend share 0.27 -> 0.27   stable 2026-12-18T02:48:33.771946+00:00
+       2023        2024              daily_volume          level -0.184498         mean rides/day 43650 -> 35597  decline 2026-12-18T02:48:33.771946+00:00
+exit=0 

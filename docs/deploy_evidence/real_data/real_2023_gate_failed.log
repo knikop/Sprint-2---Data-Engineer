@@ -1,0 +1,3 @@
+bronze store: MongoDB Atlas
+PIPELINE STOPPED: DonneesOuvertes (1).csv: quality gate failed: start_station_key not_nullable: 91 rows
+exit=1 

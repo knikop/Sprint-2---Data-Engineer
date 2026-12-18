@@ -1,0 +1,6 @@
+bronze store: MongoDB Atlas
+silver ← 2021_donnees_ouvertes.csv [era_b] 5,566,351 → 5,481,219 rows; warnings: none
+gold store: Neon PostgreSQL
+gold: {'gold.daily_rides': 221, 'gold.station_day': 146197, 'gold.hourly_profile': 24, 'gold.weather_daily': 244, 'ops.schema_registry': 13, 'ops.dq_results': 134, 'gold.weather_hourly': 16866}
+done in 470.2s
+exit=0 

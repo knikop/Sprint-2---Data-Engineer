@@ -1,0 +1,13 @@
+bronze store: MongoDB Atlas
+gold store: Neon PostgreSQL
+ ref_season  cur_season                    metric           kind     value                                                                                             detail     flag                      computed_at
+       2021        2023                schema_era         schema       NaN                                                                             ['era_b'] -> ['era_c']  changed 2026-12-18T02:47:09.829149+00:00
+       2021        2023    is_member_availability kpi_continuity -1.000000                                                                        non-null share 1.00 -> 0.00   broken 2026-12-18T02:47:09.829149+00:00
+       2021        2023    start_lat_availability kpi_continuity -0.002370                                                                        non-null share 1.00 -> 1.00       ok 2026-12-18T02:47:09.829149+00:00
+       2021        2023 duration_sec_availability kpi_continuity -0.004925                                                                        non-null share 1.00 -> 1.00       ok 2026-12-18T02:47:09.829149+00:00
+       2021        2023              duration_sec            psi  0.000999                                                              median 10.8 -> 10.6 min; KS p=5.2e-13   stable 2026-12-18T02:47:09.829149+00:00
+       2021        2023               hour_of_day            psi  0.010556                                                                                 peak hour 17 -> 17   stable 2026-12-18T02:47:09.829149+00:00
+       2021        2023         start_station_mix            psi  1.761948 stations 818 -> 927; key type ['code'] -> ['name']: categories cannot match, PSI not interpretable artifact 2026-12-18T02:47:09.829149+00:00
+       2021        2023                   weekday            psi  0.001239                                                                         weekend share 0.28 -> 0.27   stable 2026-12-18T02:47:09.829149+00:00
+       2021        2023              daily_volume          level  0.759960                                                                      mean rides/day 24802 -> 43650   growth 2026-12-18T02:47:09.829149+00:00
+exit=0 
