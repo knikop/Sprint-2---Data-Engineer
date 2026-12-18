@@ -199,6 +199,16 @@ Logs: [`docs/deploy_evidence/real_data/`](docs/deploy_evidence/real_data/).
 | Drift 2023 → 2024 | | same era; station mix moderate (PSI 0.14, 927 → 1,066 stations); duration 10.6 → 10.5 min, stable; rides/day flagged decline (43,650 → 35,597) but this is a season-length effect: April–November only, 49,059 → 51,906 rides/day (+5.8 %) and 11.43 M → 12.67 M rides (+10.8 %) |
 | Run time (laptop) | seconds | 7.8 min (2021), 21.9 min (2023), 27.1 min (2024) |
 
+## Design decisions
+
+Five decisions, each with the alternative rejected: [`docs/design_decisions.md`](docs/design_decisions.md).
+In short: rides in parquet, not MongoDB · delete-insert by (season, month), upsert only on `weather_hourly.ts` · stop on
+an unknown header · normalised names as station keys from 2022, no fuzzy matching · `member_share` NULL from 2022.
+
+**Bronze in Cloud Run.** The job's disk starts empty and `data/` is not in the image. `src/gcs_sync.py` downloads only
+the requested season from `gs://<bucket>/bronze/` at the start of the run. Rejected: baking data into the image (large,
+rebuilt for every new file) and mounting with gcsfuse (extra infrastructure, less explicit).
+
 
 ## Personal data and Law 25
 
