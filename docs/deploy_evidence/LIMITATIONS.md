@@ -1,5 +1,7 @@
 # Limitations
 
+*AI-assisted using Claude, review and edited by Konstantinos Nikopoulos.*
+
 ## What the marts cannot say, and why
 
 | Limitation | Cause | Consequence for users of the marts |
@@ -17,3 +19,30 @@
 | **Daily-volume drift mixes season lengths.** | `daily_volume` compares the mean rides per day over whatever days each file covers. | 2023 → 2024 is flagged "decline" (43,650 → 35,597 rides/day) because 2024 includes low winter days. On April–November only, 2024 grew +5.8 % per day. The check should compare the same months. |
 | **Rides with no start station are dropped.** | Some 2023 rows have a blank `STARTSTATIONNAME`. | They cannot be placed in `station_day`; they are removed and counted (`missing_start_station_dropped`), with a warning above 1 %. |
 | **Free-tier and memory limits.** | Atlas M0 (512 MB), Neon free tier, a laptop's RAM. | The pipeline streams each file in chunks, but the drift step samples up to 200 000 rides per season, and three real seasons is about the comfortable maximum on the free tiers. |
+
+## Negative results and what did not work
+
+*(AI-assisted using Claude, review and edited by Konstantinos Nikopoulos; All numbers used located within the run logs)*
+
+- **Null values halted the 2023 pipeline.** Unlike the synthetic sample, the real 2023 dataset contained rides missing a start station, triggering a hard not-null gate (real_data/real_2023_gate_failed.log). While the gate worked as designed, halting a 12M-row batch over a few bad records was overly strict; invalid rides are now dropped and logged instead.
+- **Daily volume drift alerts were misleading.** As shown in the table above, automated flags suggested a decline in 2024. Manual inspection of the April–November records in Neon confirmed that ridership actually grew.
+- **Schema changes skewed the 2022 station-mix PSI.** The 1.76 PSI across 2022 reflects a key migration from station codes to names rather than true data drift, so the report now flags it as an artifact. Within a consistent schema (2023 → 2024), the 0.14 PSI accurately captures network expansion to 1,066 stations.
+- **Processing times scale linearly with file size.** Local runs took 7.8, 21.9, and 27.1 minutes for 5.6M, 11.8M, and 13.3M rows (~2 minutes per million rows). Because ten seasons would take hours sequentially, scaling requires parallelizing monthly batches and storing the silver layer in GCS.
+- **Environment variables routed local runs to the cloud.** Leaving GCS_BUCKET populated in the local .env file forced the script to fetch synthetic bronze data from GCS, crashing due to missing credentials. Valid credentials would have silently mixed sample and real data, so GCS_BUCKET must remain blank outside Cloud Run.
+- **Deployment required manual IAM and auth fixes.** Path A needed a GitHub token for repository cloning and storage permissions for the VM's service account, while Path B's --source deployment failed until the compute service account was granted Cloud Build roles.
+- **Windows CLI quirks corrupted early logs.** PowerShell’s Tee-Object defaulted to UTF-16 encoding, and cmd evaluated %errorlevel% prematurely, falsely logging exit=0 on failed runs. Logging now uses cmd /v:on with !errorlevel! for accurate exit codes.
+
+## Data to request from BIXI / the City
+
+1. A **native ride id**, so duplicates and re-exports can be detected without hashing.
+2. **Station ids after 2022**, or an official name → id mapping, to join station history across the break.
+3. **Bike type / e-bike flag**, to explain duration and demand changes.
+4. The **member flag** (or a pass type), to restore the member-share KPI.
+5. **Dock capacity per station and per day**, to separate low demand from empty or full stations.
+
+## What I would monitor next
+
+- PSI on duration and hour of day every month against the same month of the previous season.
+- Share of never-docked bikes and of rides at impossible coordinates per file (already logged; needs an alert threshold).
+- Run time and row counts per run in `pipeline_runs`, with an alert when a month loads 30 % fewer rides than the previous season's same month.
+
