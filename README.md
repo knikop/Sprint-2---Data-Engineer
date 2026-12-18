@@ -209,6 +209,23 @@ an unknown header · normalised names as station keys from 2022, no fuzzy matchi
 the requested season from `gs://<bucket>/bronze/` at the start of the run. Rejected: baking data into the image (large,
 rebuilt for every new file) and mounting with gcsfuse (extra infrastructure, less explicit).
 
+## Deployment
+
+Commands: [`docs/deploy_guide.md`](docs/deploy_guide.md). Evidence: [`docs/deploy_evidence/`](docs/deploy_evidence/).
+Both servers set `REQUIRE_REMOTE=1`, so an unreachable Atlas or Neon fails the run instead of writing to a local fallback.
+
+| | Path A (VM + cron) | Path B (Cloud Run Job + Scheduler) |
+|---|---|---|
+| Steps done by hand | 9: enable Compute API, create VM, SSH, install packages, `git clone` with a GitHub token, venv + `pip install`, write `.env`, grant the VM bucket read access, `crontab -e` | 9: enable APIs, 2 secrets, secret access for the service account, Cloud Build roles for the service account (the first deploy failed without them), deploy, `run.invoker`, Cloud Scheduler job, alert policy |
+| Time to redeploy after a code change | SSH, `git pull`, `pip install` if requirements changed: about 1–2 min (not timed) | `gcloud run jobs deploy --source .`: 2 min 56 s (measured with `time`) |
+| Run time, one month (2024-06 sample) | 12.0 s | 11.0–11.6 s |
+| What runs when idle, and the cost | the whole VM, billed per hour while it is on (e2-medium ≈ 25–27 USD/month if left running; stopped after the tests) | nothing; billed per execution of about 11 s |
+| Where the secrets live | `.env` on the VM disk | Secret Manager, injected as environment variables at run time, not in the image |
+| How you learn a run failed | only by reading `data/logs/cron.log` (`exit=1`) | the execution shows ✗ in the console, and the alert policy emailed within minutes (`pathB_incident.png`) |
+| Retries | none: cron waits for next month | `--max-retries=1`: the failed task ran twice, both stopped at the gate |
+| What breaks if the host's Python changes | the venv (an OS upgrade can break it) | nothing: the image pins `python:3.12-slim` |
+| My choice for the City, and why | | **Path B.** It costs nothing between monthly runs, keeps the connection strings out of any disk, tells someone when a run fails, and is rebuilt from the repo in under 3 minutes. Path A is simpler to debug by hand, but a forgotten VM costs money every hour and a failed run goes unnoticed. |
+
 ## Quality gates and warnings
 
 **Stop** = the run ends with exit code 1 and nothing from that file reaches gold. **Warning** = the run continues, and
