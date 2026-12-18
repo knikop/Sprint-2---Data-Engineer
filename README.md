@@ -139,7 +139,48 @@ locks and uploads the data files while they are written.
 8. **Upload the bronze files to the GCS bucket** for the GCP paths: see
    [`docs/deploy_guide.md`](docs/deploy_guide.md), step 0.
 
+### Real data (three seasons spanning 2022)
 
+Set the sample aside first, or sample and real files mix without any error:
+
+```powershell
+New-Item -ItemType Directory data\_sample_backup -Force
+Move-Item data\bronze\bixi, data\bronze\weather, data\silver data\_sample_backup\
+```
+
+In the Neon SQL Editor, clear the marts so they hold real data only:
+`TRUNCATE gold.daily_rides, gold.hourly_profile, gold.station_day, gold.weather_daily, gold.weather_hourly, ops.drift_report;`
+
+Download the seasons. Each lands in its own folder, `data/bronze/bixi/<season>/`; the pipeline matches the season on
+the folder name, so file names such as `DonneesOuvertes (1).csv` are fine:
+
+```powershell
+python -m src.download_bixi --list
+python -m src.download_bixi --seasons 2021 2023 2024
+Get-ChildItem data\bronze\bixi -Recurse -Filter *.csv | Select-Object FullName, Length
+```
+
+Run one season at a time. Output goes straight to a UTF-8 log with the real exit code. In Windows PowerShell,
+`Tee-Object` writes UTF-16 logs, and `cmd`'s `%errorlevel%` is read before the command runs, so use `/v:on` and
+`!errorlevel!`:
+
+```powershell
+$env:PYTHONUTF8="1"; $env:PYTHONUNBUFFERED="1"
+New-Item -ItemType Directory docs\deploy_evidence\real_data -Force
+cmd /v:on /c "python -m src.run_pipeline --season 2021 > docs\deploy_evidence\real_data\real_2021.log 2>&1 & echo exit=!errorlevel! >> docs\deploy_evidence\real_data\real_2021.log"
+```
+
+Repeat with 2023 and 2024, then the drift reports:
+
+```powershell
+cmd /v:on /c "python -m src.run_pipeline --drift 2021 2023 > docs\deploy_evidence\real_data\real_drift_2021_2023.log 2>&1 & echo exit=!errorlevel! >> docs\deploy_evidence\real_data\real_drift_2021_2023.log"
+cmd /v:on /c "python -m src.run_pipeline --drift 2023 2024 > docs\deploy_evidence\real_data\real_drift_2023_2024.log 2>&1 & echo exit=!errorlevel! >> docs\deploy_evidence\real_data\real_drift_2023_2024.log"
+```
+
+The terminal shows nothing while a season runs (7–27 minutes). Read a log with
+`Get-Content docs\deploy_evidence\real_data\real_2021.log -Encoding UTF8`. `--season` fetches the weather for
+April–November from Open-Meteo. Each file is streamed in chunks of 250 000 rows, so a 13 M-ride season fits in a
+laptop's memory.
 
 
 ## Personal data and Law 25
