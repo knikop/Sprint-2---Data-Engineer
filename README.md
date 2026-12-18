@@ -1,5 +1,6 @@
 # Mobilité Montréal — BIXI + weather pipeline
 
+
 **420-977-VA · AI Development Project · Sprint 2 · Data Engineer**
 Vanier College · LEA.EU Data Science & AI · Instructor: Steve Ataky, Ph.D.
 Author: **Konstantinos Nikopoulos** · Submitted: Sun 20 Dec 2026 · Individual submission
@@ -12,6 +13,7 @@ Cloud twice: Compute Engine VM + cron, and Cloud Run Job + Cloud Scheduler.
 
 ![architecture](docs/architecture.png)
 
+
 ## Repository layout
 
 Items marked *(git-ignored)* exist on your machine but are never committed.
@@ -19,7 +21,7 @@ Items marked *(git-ignored)* exist on your machine but are never committed.
 ```
 Sprint-2---Data-Engineer/
 ├── .pytest_cache/                         pytest's cache (git-ignored)
-├── app/                                   TODO: describe what this folder holds, or delete it
+├── app/                                   --- possible dashboard or application in future ---
 ├── data/                                  every data file (git-ignored)
 │   ├── _real/                             real BIXI downloads parked while the sample was in use
 │   ├── _sample_backup/                    the synthetic sample, set aside before the real-data run
@@ -83,6 +85,7 @@ Sprint-2---Data-Engineer/
 
 `data/` (bronze, silver, local fallbacks, logs) and `.env` are never committed.
 
+
 ## Run it from a fresh clone
 
 Tested on Windows 11 with Anaconda (PowerShell in VS Code), on Debian 12 (the VM) and in Cloud Run. On Windows, keep
@@ -139,6 +142,7 @@ locks and uploads the data files while they are written.
 8. **Upload the bronze files to the GCS bucket** for the GCP paths: see
    [`docs/deploy_guide.md`](docs/deploy_guide.md), step 0.
 
+
 ### Real data (three seasons spanning 2022)
 
 Set the sample aside first, or sample and real files mix without any error:
@@ -182,6 +186,7 @@ The terminal shows nothing while a season runs (7–27 minutes). Read a log with
 April–November from Open-Meteo. Each file is streamed in chunks of 250 000 rows, so a 13 M-ride season fits in a
 laptop's memory.
 
+
 ## Results
 
 Real data: BIXI open data for 2021, 2023 and 2024, run on a laptop (Windows, 250 000-row chunks) into Atlas + Neon.
@@ -199,6 +204,7 @@ Logs: [`docs/deploy_evidence/real_data/`](docs/deploy_evidence/real_data/).
 | Drift 2023 → 2024 | | same era; station mix moderate (PSI 0.14, 927 → 1,066 stations); duration 10.6 → 10.5 min, stable; rides/day flagged decline (43,650 → 35,597) but this is a season-length effect: April–November only, 49,059 → 51,906 rides/day (+5.8 %) and 11.43 M → 12.67 M rides (+10.8 %) |
 | Run time (laptop) | seconds | 7.8 min (2021), 21.9 min (2023), 27.1 min (2024) |
 
+
 ## Design decisions
 
 Five decisions, each with the alternative rejected: [`docs/design_decisions.md`](docs/design_decisions.md).
@@ -208,6 +214,7 @@ an unknown header · normalised names as station keys from 2022, no fuzzy matchi
 **Bronze in Cloud Run.** The job's disk starts empty and `data/` is not in the image. `src/gcs_sync.py` downloads only
 the requested season from `gs://<bucket>/bronze/` at the start of the run. Rejected: baking data into the image (large,
 rebuilt for every new file) and mounting with gcsfuse (extra infrastructure, less explicit).
+
 
 ## Deployment
 
@@ -225,6 +232,7 @@ Both servers set `REQUIRE_REMOTE=1`, so an unreachable Atlas or Neon fails the r
 | Retries | none: cron waits for next month | `--max-retries=1`: the failed task ran twice, both stopped at the gate |
 | What breaks if the host's Python changes | the venv (an OS upgrade can break it) | nothing: the image pins `python:3.12-slim` |
 | My choice for the City, and why | | **Path B.** It costs nothing between monthly runs, keeps the connection strings out of any disk, tells someone when a run fails, and is rebuilt from the repo in under 3 minutes. Path A is simpler to debug by hand, but a forgotten VM costs money every hour and a failed run goes unnoticed. |
+
 
 ## Quality gates and warnings
 
@@ -245,6 +253,7 @@ the message is stored in `ops.dq_results` and the run log.
 
 Repairs that are always counted, with no warning: unparseable start times, end before start, duration out of range,
 swapped latitude/longitude, coordinates outside Montréal (set to NULL), weather re-fetch overlap and DST hours.
+
 
 ## Personal data and Law 25
 
