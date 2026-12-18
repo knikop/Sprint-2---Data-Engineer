@@ -83,6 +83,65 @@ Sprint-2---Data-Engineer/
 
 `data/` (bronze, silver, local fallbacks, logs) and `.env` are never committed.
 
+## Run it from a fresh clone
+
+Tested on Windows 11 with Anaconda (PowerShell in VS Code), on Debian 12 (the VM) and in Cloud Run. On Windows, keep
+the repository **outside OneDrive** (for example `C:\dev\`), or pause OneDrive syncing while the pipeline runs: it
+locks and uploads the data files while they are written.
+
+1. **Environment** (Anaconda Prompt or PowerShell, from the repository root):
+   ```powershell
+   conda env create -f environment.yml
+   conda activate mobilite
+   python -m ipykernel install --user --name mobilite --display-name "Python (mobilite)"
+   ```
+2. **Tests** (offline, no credentials needed): `python -m pytest -q tests` → 13 passed, 1 skipped
+   (the skipped test needs the instructor's ground truth).
+3. **Sample data.** There is **no sample zip** in the course space, so the sample is generated. The instructor's
+   unzipped sample folders were not available to me, so `tools/make_sample_data.py` writes a **synthetic stand-in** with the
+   same three BIXI formats and the 14 planted defects of the brief:
+   ```powershell
+   python tools/make_sample_data.py
+   ```
+   It prints `stand-in sample written` and creates 7 CSV files in `data/bronze/bixi/` (2019 = era_a with
+   `Stations_2019.csv`, 2021 = era_b with `2021_stations.csv`, 2023 and 2024 = era_c) and 20 Open-Meteo JSON files in
+   `data/bronze/weather/`. Check with `Get-ChildItem data\bronze -Recurse -File | Measure-Object` (27 files).
+   All numbers on the sample are synthetic, not real BIXI ridership.
+4. **Run the sample fully local first** (no `.env` yet: MongoDB → `data/bronze/_mongo_fallback/*.jsonl`,
+   PostgreSQL → `data/gold.db`; same code, same tables):
+   ```powershell
+   python -m src.run_pipeline --sample --drift 2021 2023
+   ```
+5. **Connect Atlas and Neon.** Nothing appears in Atlas or Neon until the pipeline runs **with** a `.env`. Runs without
+   it go to the local files of step 4.
+   1. Copy `.env.example` to `.env`. Fill in `MONGODB_URI` (Atlas → Connect → Drivers, with your real cluster host:
+      the template's `cluster0.xxxxx` placeholder fails with a DNS error) and `DATABASE_URL` (Neon → Connect), **without
+      quotes**. Leave `GCS_BUCKET` **blank** on your laptop: it is only for the VM and Cloud Run.
+   2. In Atlas → **Network Access**, allow your IP (or `0.0.0.0/0`, which the GCP paths need anyway).
+   3. Create the tables once: Neon → **SQL Editor**, paste all of `sql/schema.sql`, **Run**. The tables are empty
+      until step 5.5.
+   4. Check that both stores are remote:
+      ```powershell
+      python -c "from src.storage import store_names; print(store_names())"
+      # {'bronze': 'MongoDB Atlas', 'gold': 'Neon PostgreSQL'}
+      ```
+   5. Load the sample into Atlas and Neon, then refresh Neon's Tables view (gold.daily_rides, gold.station_day, …):
+      ```powershell
+      python -m src.run_pipeline --sample --drift 2021 2023
+      python -m src.run_pipeline --drift 2023 2024
+      ```
+   Neon gives `postgresql://…`; `config.py` switches it to the `postgresql+psycopg://` driver that `requirements.txt`
+   installs.
+6. **Notebook:** open `notebooks/pipeline_walkthrough.ipynb` with the *Python (mobilite)* kernel and run sections 1–8.
+   After editing `.env` or any file in `src/`, use **Restart** on the kernel first: a running kernel keeps the old code.
+7. **One month, as the schedulers run it:** `python -m src.run_pipeline --season 2024 --month 6`, then
+   `echo $LASTEXITCODE` (PowerShell) or `echo $?` (bash): 0 = ok, 1 = stopped.
+8. **Upload the bronze files to the GCS bucket** for the GCP paths: see
+   [`docs/deploy_guide.md`](docs/deploy_guide.md), step 0.
+
+
+
+
 ## Personal data and Law 25
 
 **Neither source contains personal data.** BIXI's open data has no user, card or member identifier, only times,
