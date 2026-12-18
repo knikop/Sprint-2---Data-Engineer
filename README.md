@@ -209,6 +209,25 @@ an unknown header · normalised names as station keys from 2022, no fuzzy matchi
 the requested season from `gs://<bucket>/bronze/` at the start of the run. Rejected: baking data into the image (large,
 rebuilt for every new file) and mounting with gcsfuse (extra infrastructure, less explicit).
 
+## Quality gates and warnings
+
+**Stop** = the run ends with exit code 1 and nothing from that file reaches gold. **Warning** = the run continues, and
+the message is stored in `ops.dq_results` and the run log.
+
+| Check | Where | Type | Action |
+|---|---|---|---|
+| Header matches no registered era | `bronze.py`, `schema_registry.py` | stop | `SchemaDriftError`, `PIPELINE STOPPED: … matches no registered era`, file kept as `UNKNOWN` in the manifest |
+| Rides after cleaning: `ride_id`, `start_ts`, start station not null; season 2014–2035; month 1–12; duration 60–7 200 s; coordinates inside Montréal (lat 45.3–45.8, lon −74.1…−73.3); `is_member` ∈ {0, 1} | `silver.py` (pandera `RideSchema`) | stop | `QualityGateError`, `gate_failed` row in `dq_results`, partial parquet of that file deleted |
+| Weather: one row per hour; temperature −45…45 °C; precipitation, rain, snow ≥ 0; wind 0–200 km/h; humidity 0–100 % | `silver.py` (pandera `WeatherSchema`) | stop | exit 1 with the pandera error |
+| No rides files found for the season | `run_pipeline.py` | stop | exit 1, `no rides files found` |
+| Atlas or Neon unreachable while `REQUIRE_REMOTE=1` | `storage.py` | stop | exit 1, never falls back to local files on a server |
+| Duplicate share > 5 % of a file | `silver.py` | warning | duplicates removed and counted |
+| Missing end station > 2 % of a file | `silver.py` | warning | rides kept, end station NULL |
+| Missing start station > 1 % of a file | `silver.py` | warning | rides dropped and counted (`missing_start_station_dropped`) |
+| Days without rides between the first and last day of a file | `silver.py` | warning | the days are listed, never filled with 0 (example: 2024-07-10 to 2024-07-12 in the sample) |
+
+Repairs that are always counted, with no warning: unparseable start times, end before start, duration out of range,
+swapped latitude/longitude, coordinates outside Montréal (set to NULL), weather re-fetch overlap and DST hours.
 
 ## Personal data and Law 25
 
