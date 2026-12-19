@@ -74,7 +74,7 @@ Sprint-2---Data-Engineer/
 ├── tools/
 │   └── make_sample_data.py                generates the synthetic stand-in sample (AI-generated)
 ├── .dockerignore                          keeps data/, notebooks/, docs/ and .env out of the Docker image
-├── .env                                   your connection strings (git-ignored, never committed)
+├── .env                                   connection strings (git-ignored, never committed)
 ├── .env.example                           template for .env
 ├── .gitignore
 ├── Dockerfile                             Path B container (python:3.12-slim)
@@ -270,3 +270,14 @@ notebooks or screenshots.
 - BIXI Montréal open data — CC BY 4.0, via the Ville de Montréal open-data portal.
 - Open-Meteo historical weather API — CC BY 4.0 (open-meteo.com).
 
+
+## Use of AI tools
+
+I used Claude (Anthropic) as a coding and writing assistant. Every AI-assisted code block is marked
+`# AI-assisted (Claude) — reviewed and adapted by Konstantinos Nikopoulos`, and AI-assited text is marked *(AI-assisted, review and edited...)*.
+AI help covered: the fixes to the starter code (driver URL, `REQUIRE_REMOTE` guard, `UNKNOWN` re-detection,
+`QualityGateError` wrapping, ops-table projection, missing end-station keys, one-month loads, chunked silver writes, dropping rides with no start station,
+season detection in `download_bixi.py`), `src/mongo_to_pg.py`, `src/gcs_sync.py`, the synthetic sample generator
+`tools/make_sample_data.py`, the new tests, the notebook scaffolding, the architecture diagram draft, step-by-step help with
+the GCP deployment and its errors, and sections of the deployment guide, design decisions, limitations and
+executive summary. I ran every cell and command, checked the numbers against the outputs, and can explain each line of code.
