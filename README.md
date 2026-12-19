@@ -16,7 +16,7 @@ Cloud twice: Compute Engine VM + cron, and Cloud Run Job + Cloud Scheduler.
 
 ## Repository layout
 
-Items marked *(git-ignored)* exist on your machine but are never committed.
+Items marked *(git-ignored)* exist on the machine but are never committed.
 
 ```
 Sprint-2---Data-Engineer/
@@ -30,7 +30,7 @@ Sprint-2---Data-Engineer/
 │   └── silver/                            cleaned parquet: rides/season=YYYY/month=MM/, weather/
 ├── docs/
 │   ├── deploy_evidence/                   proof of both GCP paths and of the real-data run
-│   │   ├── README.md                      evidence checklist and Path A vs Path B comparison table
+│   │   ├── deploy_evidence_README.md      evidence checklist and Path A vs Path B comparison table
 │   │   ├── pathA_crontab.txt
 │   │   ├── pathA_ok.log
 │   │   ├── pathA_failed.log
