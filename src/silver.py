@@ -60,7 +60,7 @@ def _clean(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     bad_ts = df["start_ts"].isna(); log["unparseable_start_ts"] = int(bad_ts.sum()); df = df[~bad_ts]
     # 2. end before start → impossible; drop
     neg = df["end_ts"].notna() & (df["end_ts"] < df["start_ts"]); log["end_before_start"] = int(neg.sum()); df = df[~neg]
-    # 3. duration outside BIXI's published range → drop (the official files already apply it; files from other sources may not)
+    # 3. duration outside BIXI's published range → drop (BIXI's documented range; the real 2021–2024 files still contain such trips)
     out = df["duration_sec"].notna() & ~df["duration_sec"].between(GATES["min_duration_sec"], GATES["max_duration_sec"])
     log["duration_out_of_range"] = int(out.sum()); df = df[~out].copy()
     # 4. swapped lat/lon (a longitude in the latitude column): fix, don't drop
@@ -104,7 +104,7 @@ def _soft_gates(log: dict, n_in: int) -> list[str]:
 
 def _hard_gate(s: pd.DataFrame, path: Path, era: str) -> None:
     """pandera range checks are HARD gates: on failure, record it in dq_results and stop the run.
-    AI-assisted (Claude) — reviewed and adapted by Konstantinos Nikopoulos"""
+    AI-assisted (Claude) — reviewed and adapted by <your name>"""
     try:
         RideSchema.validate(s, lazy=True)
     except (SchemaError, SchemaErrors) as exc:
