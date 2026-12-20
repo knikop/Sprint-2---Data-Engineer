@@ -21,7 +21,6 @@ Items marked *(git-ignored)* exist on the machine but are never committed.
 ```
 Sprint-2---Data-Engineer/
 ├── .pytest_cache/                         pytest's cache (git-ignored)
-├── app/                                   --- possible dashboard or application in future ---
 ├── data/                                  every data file (git-ignored)
 │   ├── _real/                             real BIXI downloads parked while the sample was in use
 │   ├── _sample_backup/                    the synthetic sample, set aside before the real-data run
@@ -30,7 +29,7 @@ Sprint-2---Data-Engineer/
 │   └── silver/                            cleaned parquet: rides/season=YYYY/month=MM/, weather/
 ├── docs/
 │   ├── deploy_evidence/                   proof of both GCP paths and of the real-data run
-│   │   ├── deploy_evidence_README.md      evidence checklist and Path A vs Path B comparison table
+│   │   ├── README.md                      evidence checklist and Path A vs Path B comparison table
 │   │   ├── pathA_crontab.txt
 │   │   ├── pathA_ok.log
 │   │   ├── pathA_failed.log
@@ -52,7 +51,7 @@ Sprint-2---Data-Engineer/
 │   ├── Sprint2_Brief_Mobilite_Montreal.pdf    the course brief
 │   └── Sprint2_Roadmap_interactive.html       the course roadmap
 ├── notebooks/
-│   └── pipeline_walkthrough.ipynb         evidence for every layer (sections 1–8 on the sample, 9 on real data)
+│   └── pipeline_walkthrough.ipynb         evidence for every layer, executed on the real data (section 9: real-data summary)
 ├── sql/
 │   └── schema.sql                         gold + ops tables for Neon (safe to re-run)
 ├── src/
@@ -101,7 +100,7 @@ locks and uploads the data files while they are written.
 2. **Tests** (offline, no credentials needed): `python -m pytest -q tests` → 13 passed, 1 skipped
    (the skipped test needs the instructor's ground truth).
 3. **Sample data.** There is **no sample zip** in the course space, so the sample is generated. The instructor's
-   unzipped sample folders were not available to me, so `tools/make_sample_data.py` writes a **synthetic stand-in** with the
+   unzipped folders were not available to me, so `tools/make_sample_data.py` writes a **synthetic stand-in** with the
    same three BIXI formats and the 14 planted defects of the brief:
    ```powershell
    python tools/make_sample_data.py
@@ -135,7 +134,8 @@ locks and uploads the data files while they are written.
       ```
    Neon gives `postgresql://…`; `config.py` switches it to the `postgresql+psycopg://` driver that `requirements.txt`
    installs.
-6. **Notebook:** open `notebooks/pipeline_walkthrough.ipynb` with the *Python (mobilite)* kernel and run sections 1–8.
+6. **Notebook:** open `notebooks/pipeline_walkthrough.ipynb` with the *Python (mobilite)* kernel and run it top to bottom (about
+   20 minutes with the real data in place; `GCS_BUCKET` must be blank).
    After editing `.env` or any file in `src/`, use **Restart** on the kernel first: a running kernel keeps the old code.
 7. **One month, as the schedulers run it:** `python -m src.run_pipeline --season 2024 --month 6`, then
    `echo $LASTEXITCODE` (PowerShell) or `echo $?` (bash): 0 = ok, 1 = stopped.
@@ -196,10 +196,11 @@ Logs: [`docs/deploy_evidence/real_data/`](docs/deploy_evidence/real_data/).
 |---|---|---|
 | Seasons | 2019, 2021, 2023, 2024 | 2021, 2023, 2024 |
 | Rides in → kept in silver | see notebook §3 | 2021: 5,566,351 → 5,481,219 · 2023: 11,790,840 → 11,523,690 · 2024: 13,275,326 → 13,028,484 (30.0 M rides kept) |
-| Rows removed | 14 planted defects found and counted (§3) | 1.5 % (2021), 2.3 % (2023), 1.9 % (2024); per-rule counts in `ops.dq_results.cleaning_log` |
+| Rows removed | 14 planted defects found and counted (§3) | 1.5 % (2021), 2.3 % (2023), 1.9 % (2024). Mostly trips under 1 min or over 2 h (84,516 · 263,265 · 245,610), plus rides with no start station (3,835 in 2023, 1,222 in 2024), DST fall-back hour (616 in 2021) and exact duplicates (50, 10). Per-rule counts: notebook §3 |
+| Kept but repaired | | coordinates outside Montréal set to NULL (2021: 9,616 start / 9,926 end; 2023: 45,171 / 52,180); never-docked bikes kept with end station NULL (2023: 65,933; 2024: 72,443, about 0.55 %) |
 | Real defect the sample did not have | | rides with a blank start station in the 2023 file stopped the run at the hard gate (`real_2023_gate_failed.log`); now dropped and counted as `missing_start_station_dropped` |
 | Days with rides | | 221 (2021), 264 (2023, into December), 366 (2024, winter service) |
-| Idempotency (same month twice) | identical counts (§4) | identical counts on both GCP paths (`pathA_/pathB_idempotency.txt`) |
+| Idempotency (same month twice) | identical counts (§4) | identical counts on both GCP paths (`pathA_/pathB_idempotency.txt`) and for June 2021 in the notebook (§4: 30 days, 791,214 rides) |
 | Drift 2021 → 2023 | schema changed, member flag broken, station mix = artifact | same: era_b → era_c, `is_member` broken, station mix flagged artifact (code vs name keys); duration median 10.8 → 10.6 min, peak hour 17 h, both stable; rides/day 24,802 → 43,650 (growth) |
 | Drift 2023 → 2024 | | same era; station mix moderate (PSI 0.14, 927 → 1,066 stations); duration 10.6 → 10.5 min, stable; rides/day flagged decline (43,650 → 35,597) but this is a season-length effect: April–November only, 49,059 → 51,906 rides/day (+5.8 %) and 11.43 M → 12.67 M rides (+10.8 %) |
 | Run time (laptop) | seconds | 7.8 min (2021), 21.9 min (2023), 27.1 min (2024) |
