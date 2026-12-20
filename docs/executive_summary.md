@@ -24,7 +24,7 @@ ridership is 31.8 % lower than on dry days (under 1 mm) of the same month.
   monthly run and alerts the data team; nothing is guessed.
 - **Data quality.** Impossible values (trips ending before they start, coordinates outside Montréal) are repaired or
   removed and counted; if any survive, the run stops. In the real data, 1.5 % to 2.3 % of each season's trips were
-  removed and counted, and a 2023 file with trips missing their start station stopped the run until a rule was agreed.
+  removed and counted (mostly trips under 1 minute or over 2 hours), and a 2023 file with trips missing their start station stopped the run until a rule was agreed.
 - **Change over time.** Each season is compared with the previous one. 2023 → 2024: trip length is unchanged (median
   10.5 min), the 5 p.m. peak did not move, the network grew from 927 to 1,066 stations, and April–November ridership
   rose 10.8 % (49,059 → 51,906 trips per day).
